@@ -1,0 +1,17 @@
+[package]
+name = "liftwm"
+version = "0.1.0"
+edition = "2024"
+description = "A context-based tiling window manager for River"
+
+[dependencies]
+anyhow = "1"
+bitflags = "2"
+calloop = "0.14"
+calloop-wayland-source = "0.4"
+mlua = { version = "0.11", features = ["lua54", "vendored", "serialize", "error-send"] }
+serde = { version = "1", features = ["derive"] }
+wayland-backend = "0.3"
+wayland-client = "0.31"
+wayland-scanner = "0.31"
+xkbcommon = { version = "0.9", default-features = false }

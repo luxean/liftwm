@@ -1,0 +1,326 @@
+use std::{collections::HashSet, env, fs, path::PathBuf, thread, time::Duration};
+
+use anyhow::{Context, Result, bail, ensure};
+use calloop::channel;
+use mlua::{Lua, LuaSerdeExt};
+use serde::Deserialize;
+use xkbcommon::xkb;
+
+use crate::protocol::wm::river_seat_v1::Modifiers;
+
+pub const DEFAULT: &str = include_str!("../examples/init.lua");
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Context(String),
+    Workspace(u32),
+    MoveToWorkspace(u32),
+    Exec(String),
+    Close,
+    Fullscreen,
+    ToggleFloating,
+    Focus(Direction),
+    Move(Direction),
+    Resize(Direction, u16),
+    DragMove,
+    DragResize,
+    ExitSession,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum Trigger {
+    Key(u32),
+    Button(u32),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct Chord {
+    pub modifiers: Modifiers,
+    pub trigger: Trigger,
+}
+
+impl Chord {
+    fn parse(keys: &str) -> Result<Self> {
+        let mut parts = keys.split('+').map(str::trim);
+        let key = parts.next_back().unwrap();
+        ensure!(!key.is_empty() && !key.contains('\0'), "invalid key name");
+        let mut modifiers = Modifiers::empty();
+        for part in parts {
+            let flag = match part.to_ascii_lowercase().as_str() {
+                "super" | "mod4" => Modifiers::Mod4,
+                "ctrl" | "control" => Modifiers::Ctrl,
+                "alt" | "mod1" => Modifiers::Mod1,
+                "shift" => Modifiers::Shift,
+                "mod3" => Modifiers::Mod3,
+                "mod5" => Modifiers::Mod5,
+                _ => bail!("unknown modifier {part:?}"),
+            };
+            ensure!(!modifiers.contains(flag), "repeated modifier {part}");
+            modifiers |= flag;
+        }
+        let trigger = match key.to_ascii_lowercase().as_str() {
+            "mouseleft" => Trigger::Button(0x110),
+            "mouseright" => Trigger::Button(0x111),
+            "mousemiddle" => Trigger::Button(0x112),
+            _ => {
+                let sym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE).raw();
+                ensure!(sym != 0, "unknown XKB keysym {key:?}");
+                Trigger::Key(sym)
+            }
+        };
+        Ok(Self { modifiers, trigger })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub app_id: Option<String>,
+    pub title: Option<String>,
+    pub context: Option<String>,
+    pub workspace: Option<u32>,
+    pub floating: Option<bool>,
+}
+
+impl Rule {
+    pub fn matches(&self, app_id: Option<&str>, title: Option<&str>) -> bool {
+        (self.app_id.is_none() || self.app_id.as_deref() == app_id)
+            && (self.title.is_none() || self.title.as_deref() == title)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Color(pub [u32; 3]);
+
+impl Color {
+    fn rgb(rgb: u32) -> Self {
+        Self([16, 8, 0].map(|shift| ((rgb >> shift) & 255u32) * 0x01010101u32))
+    }
+}
+
+impl TryFrom<String> for Color {
+    type Error = anyhow::Error;
+    fn try_from(value: String) -> Result<Self> {
+        let hex = value.strip_prefix('#').unwrap_or("");
+        ensure!(
+            hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+            "expected #RRGGBB, got {value:?}"
+        );
+        Ok(Self::rgb(u32::from_str_radix(hex, 16)?))
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    default_context: Option<String>,
+    pub inner_gap: u16,
+    pub outer_gap: u16,
+    pub border_width: u16,
+    pub border_active: Color,
+    pub border_inactive: Color,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            default_context: None,
+            inner_gap: 5,
+            outer_gap: 10,
+            border_width: 2,
+            border_active: Color::rgb(0x89b4fa),
+            border_inactive: Color::rgb(0x45475a),
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Draft {
+    settings: Settings,
+    contexts: Vec<String>,
+    bindings: Vec<(String, Action)>,
+    rules: Vec<Rule>,
+}
+
+#[derive(Debug)]
+pub struct Config {
+    pub settings: Settings,
+    pub contexts: Vec<String>,
+    pub bindings: Vec<(Chord, Action)>,
+    pub rules: Vec<Rule>,
+}
+
+impl Config {
+    pub fn parse(source: &str) -> Result<Self> {
+        let lua = Lua::new();
+        let data = lua
+            .load(include_str!("api.lua"))
+            .set_name("liftwm")
+            .eval()?;
+        lua.load(source).set_name("init.lua").exec()?;
+        let Draft {
+            settings,
+            contexts,
+            bindings,
+            rules,
+        } = lua.from_value(data)?;
+        ensure!(!contexts.is_empty(), "declare at least one context");
+        let mut names = HashSet::new();
+        for name in &contexts {
+            ensure!(
+                !name.trim().is_empty() && names.insert(name),
+                "empty or duplicate context {name:?}"
+            );
+        }
+        let check_context = |name: &String| -> Result<()> {
+            ensure!(names.contains(name), "unknown context {name:?}");
+            Ok(())
+        };
+        if let Some(name) = &settings.default_context {
+            check_context(name)?;
+        }
+        for rule in &rules {
+            ensure!(
+                rule.app_id.is_some() || rule.title.is_some(),
+                "a rule needs app_id or title"
+            );
+            ensure!(rule.workspace != Some(0), "workspace numbers start at 1");
+            if let Some(name) = &rule.context {
+                check_context(name)?;
+            }
+        }
+        let mut seen = HashSet::new();
+        let mut checked = Vec::new();
+        for (keys, action) in bindings {
+            let chord = Chord::parse(&keys).with_context(|| format!("invalid binding {keys:?}"))?;
+            ensure!(seen.insert(chord), "duplicate binding {keys:?}");
+            match &action {
+                Action::Context(name) => check_context(name)?,
+                Action::Workspace(0) | Action::MoveToWorkspace(0) => {
+                    bail!("workspace numbers start at 1")
+                }
+                Action::DragMove | Action::DragResize => ensure!(
+                    matches!(chord.trigger, Trigger::Button(_)),
+                    "dragging requires a mouse button"
+                ),
+                Action::Resize(_, 0) => bail!("resize step must be positive"),
+                Action::Exec(cmd) => ensure!(
+                    !cmd.trim().is_empty() && !cmd.contains('\0'),
+                    "invalid command"
+                ),
+                _ => {}
+            }
+            checked.push((chord, action));
+        }
+        Ok(Self {
+            contexts,
+            settings,
+            bindings: checked,
+            rules,
+        })
+    }
+
+    pub fn initial(&self) -> &str {
+        self.settings
+            .default_context
+            .as_deref()
+            .unwrap_or(&self.contexts[0])
+    }
+}
+
+pub fn path() -> Result<PathBuf> {
+    let dir = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+        .context("set HOME or XDG_CONFIG_HOME")?;
+    Ok(dir.join("liftwm/init.lua"))
+}
+
+pub fn load_and_watch(path: PathBuf) -> Result<(Config, channel::Channel<Config>)> {
+    let mut previous = match fs::read_to_string(&path) {
+        Ok(source) => source,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => DEFAULT.to_owned(),
+        Err(e) => return Err(e.into()),
+    };
+    let config = Config::parse(&previous).with_context(|| path.display().to_string())?;
+    let (tx, rx) = channel::channel();
+    // Read by path so atomic renames and symlink replacements work too. Lua never
+    // runs on the Wayland event thread while a session is active.
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_millis(300));
+            let Ok(next) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if next == previous {
+                continue;
+            }
+            previous = next;
+            match Config::parse(&previous) {
+                Ok(config) => {
+                    if tx.send(config).is_err() {
+                        break;
+                    }
+                }
+                Err(e) => eprintln!("{}: reload rejected: {e:#}", path.display()),
+            }
+        }
+    });
+    Ok((config, rx))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sample_expands_bindings_and_rules() {
+        let config = Config::parse(DEFAULT).unwrap();
+        assert_eq!(config.initial(), "work");
+        assert_eq!(config.settings.border_active.0[0], 0x89898989);
+        assert!(config.bindings.contains(&(
+            Chord::parse("shift+super+9").unwrap(),
+            Action::MoveToWorkspace(9)
+        )));
+        assert!(config.bindings.contains(&(
+            Chord::parse("Super+Ctrl+h").unwrap(),
+            Action::Resize(Direction::Left, 20)
+        )));
+        assert!(config.rules[0].matches(Some("steam"), None));
+        assert!(!config.rules[0].matches(Some("other"), None));
+    }
+
+    #[test]
+    fn invalid_configurations_fail_before_installation() {
+        for line in [
+            "wm.context('a')",
+            "wm.config({border_width=-1})",
+            "wm.config({border_active='123'})",
+            "wm.config({typo=true})",
+            "wm.bind('mod4+q', wm.action.close())",
+            "wm.bind('Super+NoSuchKey', wm.action.close())",
+            "wm.bind('Super+x', wm.action.context('missing'))",
+            "wm.bind('Super+x', wm.action.workspace(0))",
+            "wm.rule({app_id='a', context='missing'})",
+            "error('oops')",
+        ] {
+            let base =
+                "local wm=require('liftwm'); wm.context('a'); wm.bind('Super+Q',wm.action.close())";
+            assert!(Config::parse(base).is_ok());
+            assert!(Config::parse(&format!("{base}; {line}")).is_err(), "{line}");
+        }
+    }
+}
