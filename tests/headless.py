@@ -135,6 +135,7 @@ with tempfile.TemporaryDirectory(prefix="liftwm-") as directory:
     config = root / "liftwm/init.lua"
     config.parent.mkdir()
     sample = Path("examples/init.lua").read_text()
+    sample = sample.replace("outer_gap = 10", "binding_layout = 0, outer_gap = 10")
     sample += '\nwm.spawn_once("echo startup marker >&2")\n'
     sample += 'wm.bind("Super+Print", action.exec("echo capture:${LIFTWM_FOCUSED_GEOMETRY-empty} >&2"))\n'
     config.write_text(sample)
@@ -154,6 +155,7 @@ with tempfile.TemporaryDirectory(prefix="liftwm-") as directory:
     ], stderr=diagnostics)
     try:
         wait_for(r"\.manage_finish")
+        wait_for(r"\.set_layout_override\(0\)")
         os.environ["WAYLAND_DISPLAY"] = display.read_text().strip()
         exercise()
         print("Headless River checks passed")

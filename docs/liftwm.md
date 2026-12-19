@@ -120,7 +120,9 @@ Declare at least one uniquely named context. The first is the default unless `de
 
 Use `wm.spawn_once("exec channel")` for programs that should launch when LiftWM first takes control of River. Each call starts a separate shell. Reloading the config leaves those programs alone. Changes to startup commands take effect next session.
 
-Use `wm.config` with a settings table. The other settings are `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
+Use `wm.config` with a settings table. Set `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
+
+By default, shortcuts follow the active keyboard layout. Set `binding_layout = 0` to always match shortcuts using the first XKB layout, even when typing in a different layout. XKB layout indices start at zero.
 
 Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and an XKB keysym such as `Return`, `space` or `XF86AudioRaiseVolume`. Supported modifiers include `Super`, `Ctrl`, `Shift`, `Alt`, `Mod3` and `Mod5`. Mouse buttons are `MouseLeft`, `MouseMiddle` and `MouseRight`. Duplicate bindings are rejected. LiftWM disables bindings while the session is locked.
 

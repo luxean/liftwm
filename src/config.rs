@@ -129,6 +129,7 @@ impl TryFrom<String> for Color {
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     default_context: Option<String>,
+    pub binding_layout: Option<u32>,
     pub inner_gap: u16,
     pub outer_gap: u16,
     pub border_width: u16,
@@ -140,6 +141,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             default_context: None,
+            binding_layout: None,
             inner_gap: 5,
             outer_gap: 10,
             border_width: 2,

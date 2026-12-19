@@ -148,6 +148,9 @@ impl River {
                             qh,
                             data,
                         );
+                        if let Some(layout) = self.config.settings.binding_layout {
+                            binding.set_layout_override(layout);
+                        }
                         binding.enable();
                         seat.keys.push(binding);
                     }
