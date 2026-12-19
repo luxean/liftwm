@@ -131,6 +131,7 @@ impl TryFrom<String> for Color {
 pub struct Settings {
     default_context: Option<String>,
     pub binding_layout: Option<u32>,
+    pub mouse_sensitivity: Option<f64>,
     pub inner_gap: u16,
     pub outer_gap: u16,
     pub border_width: u16,
@@ -143,6 +144,7 @@ impl Default for Settings {
         Self {
             default_context: None,
             binding_layout: None,
+            mouse_sensitivity: None,
             inner_gap: 5,
             outer_gap: 10,
             border_width: 2,
@@ -207,6 +209,12 @@ impl Config {
         };
         if let Some(name) = &settings.default_context {
             check_context(name)?;
+        }
+        if let Some(speed) = settings.mouse_sensitivity {
+            ensure!(
+                (-1.0..=1.0).contains(&speed),
+                "mouse_sensitivity must be between -1 and 1"
+            );
         }
         for rule in &rules {
             ensure!(
@@ -316,6 +324,7 @@ mod tests {
     fn sample_expands_bindings_and_rules() {
         let config = Config::parse(DEFAULT).unwrap();
         assert_eq!(config.initial(), "work");
+        assert_eq!(config.settings.mouse_sensitivity, None);
         assert_eq!(config.settings.border_active.0[0], 0x89898989);
         assert!(config.bindings.contains(&(
             Chord::parse("shift+super+9").unwrap(),
@@ -330,12 +339,28 @@ mod tests {
     }
 
     #[test]
+    fn mouse_sensitivity_accepts_fractional_speeds_and_endpoints() {
+        for speed in [-1.0, -0.5, 0.0, 0.25, 1.0] {
+            let config = Config::parse(&format!(
+                "local wm=require('lift'); wm.context('a'); wm.config({{mouse_sensitivity={speed}}})"
+            ))
+            .unwrap();
+            assert_eq!(config.settings.mouse_sensitivity, Some(speed));
+        }
+    }
+
+    #[test]
     fn invalid_configurations_fail_before_installation() {
         for line in [
             "wm.context('a')",
             "wm.spawn_once('  ')",
             "wm.config({border_width=-1})",
             "wm.config({border_active='123'})",
+            "wm.config({mouse_sensitivity=-1.01})",
+            "wm.config({mouse_sensitivity=1.01})",
+            "wm.config({mouse_sensitivity=0/0})",
+            "wm.config({mouse_sensitivity=math.huge})",
+            "wm.config({mouse_sensitivity='fast'})",
             "wm.config({typo=true})",
             "wm.bind('mod4+q', wm.action.close())",
             "wm.bind('Super+NoSuchKey', wm.action.close())",
