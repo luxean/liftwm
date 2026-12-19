@@ -5,6 +5,7 @@ use wayland_client::{
 };
 
 use super::River;
+use crate::config::{MouseAccelProfile, Settings};
 use crate::protocol::{
     input::{
         river_input_device_v1::{self as input, RiverInputDeviceV1 as InputDevice},
@@ -12,7 +13,9 @@ use crate::protocol::{
     },
     libinput::{
         river_libinput_config_v1::{self as config, RiverLibinputConfigV1 as LibinputConfig},
-        river_libinput_device_v1::{self as device, RiverLibinputDeviceV1 as Device},
+        river_libinput_device_v1::{
+            self as device, AccelProfile, AccelProfiles, RiverLibinputDeviceV1 as Device,
+        },
         river_libinput_result_v1::{self as result, RiverLibinputResultV1 as LibinputResult},
     },
 };
@@ -32,8 +35,8 @@ impl Mice {
         }
     }
 
-    pub fn configure(&mut self, sensitivity: Option<f64>, qh: &QueueHandle<River>) {
-        if sensitivity.is_some()
+    pub fn configure(&mut self, settings: &Settings, qh: &QueueHandle<River>) {
+        if (settings.mouse_sensitivity.is_some() || settings.mouse_accel_profile.is_some())
             && let Some(globals) = self.globals.take()
         {
             // River associates libinput devices with input objects already bound by this client.
@@ -41,12 +44,12 @@ impl Mice {
                 || globals.bind::<LibinputConfig, _, _>(qh, 1..=1, ()).is_err()
             {
                 eprintln!(
-                    "lift: mouse_sensitivity requires River input management and libinput config"
+                    "lift: mouse settings require River input management and libinput config"
                 );
             }
         }
         for (device, pointer) in &mut self.devices {
-            pointer.apply(device, sensitivity, qh);
+            pointer.apply(device, settings, Update::Both, qh);
         }
     }
 }
@@ -54,47 +57,102 @@ impl Mice {
 #[derive(Default)]
 struct Pointer {
     is_mouse: bool,
-    current: Option<f64>,
-    original: Option<f64>,
+    profiles: Option<AccelProfiles>,
+    profile: Option<AccelProfile>,
+    original_profile: Option<AccelProfile>,
+    speed: Option<f64>,
+    original_speed: Option<f64>,
+}
+
+enum Update {
+    Both,
+    Profile,
+    Speed,
+}
+
+fn target<T: Copy + PartialEq>(
+    current: Option<T>,
+    original: &mut Option<T>,
+    requested: Option<T>,
+) -> Option<T> {
+    let current = current?;
+    let target = match requested {
+        Some(value) => {
+            original.get_or_insert(current);
+            value
+        }
+        None => original.take()?,
+    };
+    (target != current).then_some(target)
 }
 
 impl Pointer {
-    fn update(&mut self, event: device::Event) -> bool {
+    fn update(&mut self, event: device::Event) -> Option<Update> {
         match event {
             // River reports mice and touchpads as pointers, even when tapping is disabled.
             device::Event::TapSupport { finger_count } => {
                 self.is_mouse = finger_count == 0;
-                self.is_mouse
+                self.is_mouse.then_some(Update::Both)
+            }
+            device::Event::AccelProfilesSupport { profiles } => {
+                self.profiles = Some(AccelProfiles::from_bits_truncate(profiles.into()));
+                Some(Update::Profile)
+            }
+            device::Event::AccelProfileCurrent { profile } => {
+                let profile = profile.into_result().ok();
+                let previous = std::mem::replace(&mut self.profile, profile);
+                (previous != profile).then_some(Update::Profile)
             }
             device::Event::AccelSpeedCurrent { speed } => {
-                let Ok(bytes) = speed.try_into() else {
-                    return false;
-                };
-                let speed = f64::from_ne_bytes(bytes);
-                self.current.replace(speed) != Some(speed)
+                let speed = f64::from_ne_bytes(speed.try_into().ok()?);
+                (self.speed.replace(speed) != Some(speed)).then_some(Update::Speed)
             }
-            _ => false,
+            _ => None,
         }
     }
 
-    fn target(&mut self, sensitivity: Option<f64>) -> Option<f64> {
+    fn profile_target(&mut self, requested: Option<MouseAccelProfile>) -> Option<AccelProfile> {
+        // River cannot report the curve needed to restore a custom profile.
+        if !self.is_mouse || !matches!(self.profile?, AccelProfile::Flat | AccelProfile::Adaptive) {
+            return None;
+        }
+        let profiles = self.profiles?;
+        let profile = match requested {
+            Some(MouseAccelProfile::Flat) if profiles.contains(AccelProfiles::Flat) => {
+                Some(AccelProfile::Flat)
+            }
+            Some(MouseAccelProfile::Adaptive) if profiles.contains(AccelProfiles::Adaptive) => {
+                Some(AccelProfile::Adaptive)
+            }
+            Some(_) => return None,
+            None => None,
+        };
+        target(self.profile, &mut self.original_profile, profile)
+    }
+
+    fn speed_target(&mut self, sensitivity: Option<f64>) -> Option<f64> {
         if !self.is_mouse {
             return None;
         }
-        let current = self.current?;
-        let target = match sensitivity {
-            Some(speed) => {
-                self.original.get_or_insert(current);
-                speed
-            }
-            None => self.original.take()?,
-        };
-        (target != current).then_some(target)
+        target(self.speed, &mut self.original_speed, sensitivity)
     }
 
-    fn apply(&mut self, device: &Device, sensitivity: Option<f64>, qh: &QueueHandle<River>) {
-        if let Some(speed) = self.target(sensitivity) {
-            device.set_accel_speed(speed.to_ne_bytes().to_vec(), qh, ());
+    fn apply(
+        &mut self,
+        device: &Device,
+        settings: &Settings,
+        update: Update,
+        qh: &QueueHandle<River>,
+    ) {
+        if matches!(update, Update::Both | Update::Profile)
+            && let Some(profile) = self.profile_target(settings.mouse_accel_profile)
+        {
+            device.set_accel_profile(profile, qh, "mouse_accel_profile");
+        }
+        if matches!(update, Update::Both | Update::Speed)
+            && let Some(speed) = self.speed_target(settings.mouse_sensitivity)
+        {
+            device.set_accel_speed(speed.to_ne_bytes().to_vec(), qh, "mouse_sensitivity");
         }
     }
 }
@@ -179,24 +237,24 @@ impl Dispatch<Device, ()> for River {
             mice.devices.remove(proxy);
             proxy.destroy();
         } else if let Some(pointer) = mice.devices.get_mut(proxy)
-            && pointer.update(event)
+            && let Some(update) = pointer.update(event)
         {
-            pointer.apply(proxy, state.config.settings.mouse_sensitivity, qh);
+            pointer.apply(proxy, &state.config.settings, update, qh);
         }
     }
 }
 
-impl Dispatch<LibinputResult, ()> for River {
+impl Dispatch<LibinputResult, &'static str> for River {
     fn event(
         _: &mut Self,
         _: &LibinputResult,
         event: result::Event,
-        _: &(),
+        setting: &&'static str,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         if !matches!(event, result::Event::Success) {
-            eprintln!("lift: could not set mouse_sensitivity: {event:?}");
+            eprintln!("lift: could not set {setting}: {event:?}");
         }
     }
 }
@@ -211,19 +269,77 @@ mod tests {
         }
     }
 
+    fn profile(value: AccelProfile) -> device::Event {
+        device::Event::AccelProfileCurrent {
+            profile: WEnum::Value(value),
+        }
+    }
+
+    #[test]
+    fn changes_and_restores_profile_and_speed_independently() {
+        let mut mouse = Pointer::default();
+        mouse.update(device::Event::TapSupport { finger_count: 0 });
+        mouse.update(device::Event::AccelProfilesSupport {
+            profiles: WEnum::Value(AccelProfiles::Flat | AccelProfiles::Adaptive),
+        });
+        let flat = Some(MouseAccelProfile::Flat);
+        assert_eq!(mouse.profile_target(flat), None);
+        mouse.update(profile(AccelProfile::Adaptive));
+        assert_eq!(mouse.profile_target(None), None);
+        assert_eq!(mouse.profile_target(flat), Some(AccelProfile::Flat));
+        mouse.update(profile(AccelProfile::Flat));
+        assert_eq!(mouse.profile_target(flat), None);
+
+        mouse.update(speed(0.0));
+        assert_eq!(mouse.speed_target(Some(-0.5)), Some(-0.5));
+        mouse.update(speed(-0.5));
+        assert_eq!(mouse.profile_target(None), Some(AccelProfile::Adaptive));
+        mouse.update(profile(AccelProfile::Adaptive));
+        assert_eq!(mouse.speed_target(Some(-0.5)), None);
+        assert_eq!(mouse.speed_target(None), Some(0.0));
+    }
+
+    #[test]
+    fn skips_unsupported_profiles_touchpads_and_custom_curves() {
+        let mut pointer = Pointer::default();
+        let flat = Some(MouseAccelProfile::Flat);
+        pointer.update(profile(AccelProfile::Adaptive));
+        pointer.update(device::Event::AccelProfilesSupport {
+            profiles: WEnum::Value(AccelProfiles::Adaptive),
+        });
+        pointer.update(device::Event::TapSupport { finger_count: 0 });
+        assert_eq!(pointer.profile_target(flat), None);
+
+        let mut touchpad = Pointer::default();
+        touchpad.update(device::Event::AccelProfilesSupport {
+            profiles: WEnum::Value(AccelProfiles::all()),
+        });
+        touchpad.update(profile(AccelProfile::Adaptive));
+        touchpad.update(device::Event::TapSupport { finger_count: 3 });
+        assert_eq!(touchpad.profile_target(flat), None);
+
+        let mut mouse = Pointer::default();
+        mouse.update(device::Event::TapSupport { finger_count: 0 });
+        mouse.update(device::Event::AccelProfilesSupport {
+            profiles: WEnum::Value(AccelProfiles::all()),
+        });
+        mouse.update(profile(AccelProfile::Custom));
+        assert_eq!(mouse.profile_target(flat), None);
+    }
+
     #[test]
     fn waits_for_speed_support_and_skips_touchpads() {
         let mut mouse = Pointer::default();
         mouse.update(device::Event::TapSupport { finger_count: 0 });
-        assert_eq!(mouse.target(Some(0.5)), None);
+        assert_eq!(mouse.speed_target(Some(0.5)), None);
         mouse.update(speed(0.0));
-        assert_eq!(mouse.target(Some(0.5)), Some(0.5));
+        assert_eq!(mouse.speed_target(Some(0.5)), Some(0.5));
 
         let mut touchpad = Pointer::default();
         touchpad.update(speed(0.0));
-        assert_eq!(touchpad.target(Some(0.5)), None);
+        assert_eq!(touchpad.speed_target(Some(0.5)), None);
         touchpad.update(device::Event::TapSupport { finger_count: 3 });
-        assert_eq!(touchpad.target(Some(0.5)), None);
+        assert_eq!(touchpad.speed_target(Some(0.5)), None);
     }
 
     #[test]
@@ -231,13 +347,13 @@ mod tests {
         let mut mouse = Pointer::default();
         mouse.update(device::Event::TapSupport { finger_count: 0 });
         mouse.update(speed(-0.25));
-        assert_eq!(mouse.target(None), None);
-        assert_eq!(mouse.target(Some(0.0)), Some(0.0));
+        assert_eq!(mouse.speed_target(None), None);
+        assert_eq!(mouse.speed_target(Some(0.0)), Some(0.0));
         mouse.update(speed(0.0));
-        assert_eq!(mouse.target(Some(0.0)), None);
-        assert_eq!(mouse.target(Some(0.75)), Some(0.75));
+        assert_eq!(mouse.speed_target(Some(0.0)), None);
+        assert_eq!(mouse.speed_target(Some(0.75)), Some(0.75));
         mouse.update(speed(0.75));
-        assert_eq!(mouse.target(None), Some(-0.25));
-        assert_eq!(mouse.target(None), None);
+        assert_eq!(mouse.speed_target(None), Some(-0.25));
+        assert_eq!(mouse.speed_target(None), None);
     }
 }
