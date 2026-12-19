@@ -33,7 +33,7 @@ function wm.rule(rule)
 end
 
 for _, name in ipairs({
-    "context", "workspace", "toggle_workspace", "move_to_workspace",
+    "context", "move_to_context", "workspace", "toggle_workspace", "move_to_workspace",
     "exec", "focus", "focus_tile", "move",
 }) do
     action[name] = function(value)

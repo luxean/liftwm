@@ -23,6 +23,7 @@ pub enum Direction {
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     Context(String),
+    MoveToContext(String),
     Workspace(u32),
     ToggleWorkspace(u32),
     PreviousWorkspace,
@@ -233,7 +234,7 @@ impl Config {
             let chord = Chord::parse(&keys).with_context(|| format!("invalid binding {keys:?}"))?;
             ensure!(seen.insert(chord), "duplicate binding {keys:?}");
             match &action {
-                Action::Context(name) => check_context(name)?,
+                Action::Context(name) | Action::MoveToContext(name) => check_context(name)?,
                 Action::Workspace(0) | Action::ToggleWorkspace(0) | Action::MoveToWorkspace(0) => {
                     bail!("workspace numbers start at 1")
                 }
@@ -339,6 +340,7 @@ mod tests {
             "wm.bind('mod4+q', wm.action.close())",
             "wm.bind('Super+NoSuchKey', wm.action.close())",
             "wm.bind('Super+x', wm.action.context('missing'))",
+            "wm.bind('Super+x', wm.action.move_to_context('missing'))",
             "wm.bind('Super+x', wm.action.workspace(0))",
             "wm.bind('Super+x', wm.action.toggle_workspace(0))",
             "wm.bind('Super+x', wm.action.focus_tile(0))",
