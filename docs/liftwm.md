@@ -1,0 +1,120 @@
+# LiftWM
+
+LiftWM runs as River's window manager. Each context remembers its current workspace, including an empty one. Each workspace keeps its own windows, split ratios, stacking order and keyboard focus for the lifetime of the session.
+
+## Build and start
+
+Use a recent stable Rust toolchain, a C compiler and the development files for libxkbcommon. Cargo builds Lua 5.4 from source. LiftWM uses River's stable window management protocol (interface version 4 or newer) and XKB bindings. The protocol XML in `protocols/` comes from River 0.5.2.
+
+On NixOS you can get the tools for building, running and testing with one shell.
+
+```sh
+nix-shell -p cargo rustc clippy rustfmt libxkbcommon river foot python3 wtype wlrctl
+```
+
+From the project directory, build and start a fresh River session.
+
+```sh
+cargo build --release --locked
+river -c "exec $PWD/target/release/liftwm"
+```
+
+For a regular login session, install the binary with `cargo install --path . --locked` and add `exec liftwm` at the end of your executable River init script, normally `~/.config/river/init`. Ensure the install directory is on your session's PATH. Only one window manager can manage a River session.
+
+LiftWM uses the first logical output and falls back to the next available output if it disappears. For identical displays, configure mirroring outside LiftWM so River presents a single logical output. Separate logical outputs do not each get a copy of the layout. There is no built-in indicator, bar integration or IPC service.
+
+## Try it
+
+With the default config, press **Super+2** in the work context and **Super+Return** to open Foot. Press **Super+B**, then **Super+5** to visit an empty gaming workspace. **Super+A** returns to the terminal on work workspace 2. **Super+B** returns to the empty gaming workspace 5.
+
+| Default binding | Action |
+| --- | --- |
+| Super+A / B / C | Select work / gaming / personal |
+| Super+1 through 9 | Select a workspace in this context |
+| Super+Shift+1 through 9 | Send the focused window to that workspace and stay here |
+| Super+Return | Launch Foot |
+| Super+Q | Ask the focused window to close |
+| Super+F | Toggle fullscreen |
+| Super+Space | Toggle floating |
+| Super+H / J / K / L | Focus left / down / up / right |
+| Super+Shift+H / J / K / L | Swap with a neighboring tile or move a floating window |
+| Super+Ctrl+H / J / K / L | Move the nearest corresponding split or resize a floating window |
+| Super+left drag | Drop a tile onto another to swap, or move a floating window |
+| Super+right drag | Resize tiles or the nearest corner of a floating window |
+| Super+Shift+Escape | End the entire River session, disconnecting all clients |
+
+Moving the pointer into a window focuses it. Switching contexts with a stationary pointer preserves the restored keyboard focus. A new tile splits the focused tile in half, side by side in wide regions and top to bottom in tall ones. If a floating window has focus, the most recently focused tile splits. Closing a tile expands its sibling.
+
+## Configure with Lua
+
+LiftWM uses the [sample configuration](../examples/init.lua) when the config file is missing. To customize it, copy the example to your config directory. These commands preserve an existing config.
+
+```sh
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/liftwm"
+mkdir -p "$dir"
+cp -n examples/init.lua "$dir/init.lua"
+```
+
+LiftWM checks the contents of `init.lua` every 300 ms, including when an editor replaces the file. It evaluates a changed file in a fresh Lua state. Use trusted configuration files and keep side effects out of the top level, since evaluation runs on every edit. Lua builds the bindings and rules. Rust executes actions when triggered.
+
+A failed reload reports an error on standard error and keeps the previous configuration. A reload that removes or renames an occupied context is rejected. Close its windows before removing it. Existing contexts retain their current workspace, windows and focus. Changed rules apply to newly opened windows.
+
+### Declare contexts and bindings
+
+```lua
+local wm = require("liftwm")
+local a = wm.action
+
+wm.context("dev")
+wm.context("music")
+wm.config({ default_context = "dev", inner_gap = 6, outer_gap = 8 })
+
+wm.bind("Super+D", a.context("dev"))
+wm.bind("Super+M", a.context("music"))
+wm.bind("Super+Return", a.exec("foot"))
+for i = 1, 9 do
+    wm.bind("Super+" .. i, a.workspace(i))
+    wm.bind("Super+Shift+" .. i, a.move_to_workspace(i))
+end
+```
+
+Declare at least one uniquely named context. The first is the default unless `default_context` is set. Each starts on workspace 1. Positive workspace numbers are created on demand. A custom file defines all bindings and rules from scratch.
+
+Use `wm.config` with a settings table. The other settings are `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
+
+Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and an XKB keysym such as `Return`, `space` or `XF86AudioRaiseVolume`. Supported modifiers include `Super`, `Ctrl`, `Shift`, `Alt`, `Mod3` and `Mod5`. Mouse buttons are `MouseLeft`, `MouseMiddle` and `MouseRight`. Duplicate bindings are rejected. LiftWM disables bindings while the session is locked.
+
+| Constructor on `wm.action` | Behavior |
+| --- | --- |
+| `context(name)` | Restore a configured context |
+| `workspace(number)` | Select a local workspace |
+| `move_to_workspace(number)` | Move the focused window within its context |
+| `exec(command)` | Launch a command through `sh -c` |
+| `focus(direction)`, `move(direction)` | Select or move a window in a direction |
+| `resize(direction, pixels)` | Adjust a split or floating size, defaulting to 20 pixels |
+| `drag_move()`, `drag_resize()` | Start a mouse operation, bound to a mouse button |
+| `toggle_floating()`, `fullscreen()`, `close()` | Act on the focused window |
+| `exit_session()` | Exit River and end the session |
+
+Directions are `"left"`, `"right"`, `"up"` and `"down"`.
+
+### Place new windows
+
+```lua
+wm.rule({ app_id = "spotify", context = "music", workspace = 2 })
+wm.rule({ app_id = "pavucontrol", floating = true })
+```
+
+Rules use exact, case-sensitive matches on `app_id`, `title` or both when the window opens. The first matching rule wins. Optional fields are `context`, `workspace` and `floating`. A destination rule switches to the destination and focuses the new window. Omitting the workspace uses the destination context's remembered workspace. By default, child dialogs open floating with their parent.
+
+## Checks
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked
+python3 tests/headless.py
+```
+
+The last check starts an isolated, headless River session with Foot, wtype and wlrctl. It exercises focus, resizing, floating, window moves, fullscreen, rule-driven context switches and automatic reloads.
