@@ -144,6 +144,13 @@ impl Workspace {
                     self.focus(other);
                 }
             }
+            Action::FocusTile(number) => {
+                if let Some(&(other, _)) = self.positions(view).get(number - 1)
+                    && !self.floating(other)
+                {
+                    self.focus(other);
+                }
+            }
             Action::Move(dir) => {
                 if let Some(rect) = self.floats.get_mut(&id) {
                     let (dx, dy) = offset(dir, 40);
@@ -181,6 +188,7 @@ fn offset(direction: Direction, pixels: i32) -> (i32, i32) {
 #[derive(Debug)]
 struct Context {
     current: u32,
+    previous: Option<u32>,
     workspaces: BTreeMap<u32, Workspace>,
 }
 
@@ -188,6 +196,7 @@ impl Default for Context {
     fn default() -> Self {
         Self {
             current: 1,
+            previous: None,
             workspaces: BTreeMap::from([(1, Workspace::default())]),
         }
     }
@@ -195,6 +204,10 @@ impl Default for Context {
 
 impl Context {
     fn select(&mut self, number: u32) {
+        if self.current == number {
+            return;
+        }
+        self.previous = Some(self.current);
         self.current = number;
         self.workspaces.entry(number).or_default();
         self.prune();
@@ -298,6 +311,12 @@ impl Desktop {
                 }
             }
             Action::Workspace(n) => context.select(*n),
+            Action::ToggleWorkspace(n) if *n != context.current => context.select(*n),
+            Action::ToggleWorkspace(_) | Action::PreviousWorkspace => {
+                if let Some(previous) = context.previous {
+                    context.select(previous);
+                }
+            }
             Action::MoveToWorkspace(n) => {
                 if context.current == *n {
                     return;
@@ -349,6 +368,40 @@ mod tests {
         d.action(&Action::Context("gaming".into()), VIEW);
         assert_eq!(d.contexts["gaming"].current, 5);
         assert_eq!(d.active().focused(), None);
+    }
+
+    #[test]
+    fn previous_workspace_is_local_to_each_context_and_survives_pruning() {
+        let mut d = desktop();
+        d.action(&Action::PreviousWorkspace, VIEW);
+        assert_eq!(d.contexts["work"].current, 1);
+        d.action(&Action::ToggleWorkspace(2), VIEW);
+        d.action(&Action::Workspace(2), VIEW);
+        d.action(&Action::Context("gaming".into()), VIEW);
+        d.action(&Action::Workspace(5), VIEW);
+        d.action(&Action::Workspace(3), VIEW);
+        d.action(&Action::Context("work".into()), VIEW);
+        d.action(&Action::ToggleWorkspace(2), VIEW);
+        assert_eq!(d.contexts["work"].current, 1);
+        d.action(&Action::PreviousWorkspace, VIEW);
+        assert_eq!(d.contexts["work"].current, 2);
+        d.action(&Action::Context("gaming".into()), VIEW);
+        d.action(&Action::PreviousWorkspace, VIEW);
+        assert_eq!(d.contexts["gaming"].current, 5);
+        assert!(d.active().focused().is_none());
+    }
+
+    #[test]
+    fn tile_numbers_follow_the_layout_and_skip_floating_windows() {
+        let mut d = desktop();
+        d.open(1, None, None, VIEW);
+        d.open(2, None, None, VIEW);
+        d.active_mut().swap_tiles(1, 2);
+        d.open(3, None, Some(1), VIEW);
+        for (number, expected) in [(1, 2), (2, 1), (3, 1), (9, 1)] {
+            d.action(&Action::FocusTile(number), VIEW);
+            assert_eq!(d.active().focused(), Some(expected));
+        }
     }
 
     #[test]

@@ -126,9 +126,12 @@ Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and 
 | --- | --- |
 | `context(name)` | Restore a configured context |
 | `workspace(number)` | Select a local workspace |
+| `toggle_workspace(number)` | Select a local workspace, or return to the previous one if already there |
+| `previous_workspace()` | Switch back and forth between the last two workspaces in this context |
 | `move_to_workspace(number)` | Move the focused window within its context |
 | `exec(command)` | Launch a command through `sh -c` |
 | `focus(direction)`, `move(direction)` | Select or move a window in a direction |
+| `focus_tile(number)` | Focus a tile in split-tree order, starting at 1 and skipping floating windows |
 | `resize(direction, pixels)` | Adjust a split or floating size, defaulting to 20 pixels |
 | `drag_move()`, `drag_resize()` | Start a mouse operation, bound to a mouse button |
 | `toggle_floating()`, `fullscreen()`, `close()` | Act on the focused window |

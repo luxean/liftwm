@@ -26,13 +26,19 @@ function wm.rule(rule)
     table.insert(config.rules, rule)
 end
 
-for _, name in ipairs({ "context", "workspace", "move_to_workspace", "exec", "focus", "move" }) do
+for _, name in ipairs({
+    "context", "workspace", "toggle_workspace", "move_to_workspace",
+    "exec", "focus", "focus_tile", "move",
+}) do
     action[name] = function(value)
         return { [name] = assert(value, "missing argument to " .. name) }
     end
 end
 
-for _, name in ipairs({ "close", "fullscreen", "toggle_floating", "drag_move", "drag_resize", "exit_session" }) do
+for _, name in ipairs({
+    "previous_workspace", "close", "fullscreen", "toggle_floating",
+    "drag_move", "drag_resize", "exit_session",
+}) do
     action[name] = function() return name end
 end
 

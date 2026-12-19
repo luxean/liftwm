@@ -24,12 +24,15 @@ pub enum Direction {
 pub enum Action {
     Context(String),
     Workspace(u32),
+    ToggleWorkspace(u32),
+    PreviousWorkspace,
     MoveToWorkspace(u32),
     Exec(String),
     Close,
     Fullscreen,
     ToggleFloating,
     Focus(Direction),
+    FocusTile(usize),
     Move(Direction),
     Resize(Direction, u16),
     DragMove,
@@ -208,9 +211,10 @@ impl Config {
             ensure!(seen.insert(chord), "duplicate binding {keys:?}");
             match &action {
                 Action::Context(name) => check_context(name)?,
-                Action::Workspace(0) | Action::MoveToWorkspace(0) => {
+                Action::Workspace(0) | Action::ToggleWorkspace(0) | Action::MoveToWorkspace(0) => {
                     bail!("workspace numbers start at 1")
                 }
+                Action::FocusTile(0) => bail!("tile numbers start at 1"),
                 Action::DragMove | Action::DragResize => ensure!(
                     matches!(chord.trigger, Trigger::Button(_)),
                     "dragging requires a mouse button"
@@ -314,6 +318,8 @@ mod tests {
             "wm.bind('Super+NoSuchKey', wm.action.close())",
             "wm.bind('Super+x', wm.action.context('missing'))",
             "wm.bind('Super+x', wm.action.workspace(0))",
+            "wm.bind('Super+x', wm.action.toggle_workspace(0))",
+            "wm.bind('Super+x', wm.action.focus_tile(0))",
             "wm.rule({app_id='a', context='missing'})",
             "error('oops')",
         ] {
