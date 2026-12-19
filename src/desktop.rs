@@ -26,6 +26,11 @@ impl Workspace {
         self.history.last().copied()
     }
 
+    fn take_focused(&mut self) -> Option<(Id, Option<Rect>)> {
+        let id = self.focused()?;
+        Some((id, self.remove(id)))
+    }
+
     pub fn floating(&self, id: Id) -> bool {
         self.floats.contains_key(&id)
     }
@@ -203,6 +208,10 @@ impl Default for Context {
 }
 
 impl Context {
+    fn active_mut(&mut self) -> &mut Workspace {
+        self.workspaces.get_mut(&self.current).unwrap()
+    }
+
     fn select(&mut self, number: u32) {
         if self.current == number {
             return;
@@ -261,8 +270,7 @@ impl Desktop {
     }
 
     pub fn active_mut(&mut self) -> &mut Workspace {
-        let context = self.contexts.get_mut(&self.current).unwrap();
-        context.workspaces.get_mut(&context.current).unwrap()
+        self.contexts.get_mut(&self.current).unwrap().active_mut()
     }
 
     fn location(&self, id: Id) -> Option<(String, u32)> {
@@ -318,13 +326,19 @@ impl Desktop {
                     context.select(previous);
                 }
             }
-            Action::MoveToWorkspace(n) => {
-                if context.current == *n {
+            Action::MoveToContext(name) => {
+                if *name == self.current || !self.contexts.contains_key(name) {
                     return;
                 }
-                let source = context.workspaces.get_mut(&context.current).unwrap();
-                if let Some(id) = source.focused() {
-                    let float = source.remove(id);
+                if let Some((id, float)) = self.active_mut().take_focused() {
+                    let target = self.contexts.get_mut(name).unwrap();
+                    target.active_mut().insert(id, float);
+                }
+            }
+            Action::MoveToWorkspace(n) => {
+                if *n != context.current
+                    && let Some((id, float)) = context.active_mut().take_focused()
+                {
                     context.workspaces.entry(*n).or_default().insert(id, float);
                 }
             }
@@ -446,6 +460,47 @@ mod tests {
         assert_eq!(d.active().focused(), Some(1));
         d.close(2);
         assert_eq!(d.location(2), None);
+    }
+
+    #[test]
+    fn moving_to_a_context_uses_its_remembered_workspace_without_switching() {
+        let mut d = desktop();
+        d.action(&Action::Context("gaming".into()), VIEW);
+        d.action(&Action::Workspace(5), VIEW);
+        d.open(1, None, None, VIEW);
+        d.action(&Action::Context("work".into()), VIEW);
+        d.action(&Action::Workspace(3), VIEW);
+        d.open(2, None, None, VIEW);
+        d.open(3, None, None, VIEW);
+        d.action(&Action::ToggleFloating, VIEW);
+        let rect = d.active().floats[&3];
+        d.action(&Action::MoveToContext("gaming".into()), VIEW);
+        assert_eq!(d.current, "work");
+        assert_eq!(d.contexts["work"].current, 3);
+        assert_eq!(d.active().focused(), Some(2));
+        assert_eq!(d.location(3), Some(("gaming".into(), 5)));
+        d.action(&Action::Context("gaming".into()), VIEW);
+        assert_eq!(d.active().focused(), Some(3));
+        assert_eq!(d.active().floats[&3], rect);
+        d.action(&Action::PreviousWorkspace, VIEW);
+        assert_eq!(d.contexts["gaming"].current, 1);
+        d.action(&Action::PreviousWorkspace, VIEW);
+        d.close(3);
+        assert_eq!(d.active().focused(), Some(1));
+    }
+
+    #[test]
+    fn moving_to_a_context_ignores_empty_sources_and_invalid_destinations() {
+        let mut d = desktop();
+        d.action(&Action::MoveToContext("gaming".into()), VIEW);
+        assert_eq!(d.current, "work");
+        d.open(1, None, None, VIEW);
+        d.action(&Action::Fullscreen, VIEW);
+        for name in ["work", "missing"] {
+            d.action(&Action::MoveToContext(name.into()), VIEW);
+            assert_eq!(d.active().fullscreen, Some(1));
+            assert_eq!(d.active().focused(), Some(1));
+        }
     }
 
     #[test]

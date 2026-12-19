@@ -105,6 +105,17 @@ def exercise():
     wait_for(r"focus_window\(" + right)
     press("b")
     wait_for(r"\.clear_focus")
+    press("a")
+    wait_for(r"focus_window\(" + right)
+    press("3")
+    wait_for(r"focus_window\(" + left)
+    press("b", "shift")
+    wait_for(left + r"\.hide")
+    wait_for(r"\.clear_focus")
+    press("2")
+    wait_for(r"focus_window\(" + right)
+    press("b")
+    wait_for(r"focus_window\(" + left)
     press("1")
     wait_for(r"focus_window\(" + game)
 
@@ -137,6 +148,7 @@ with tempfile.TemporaryDirectory(prefix="lift-") as directory:
     sample = Path("examples/init.lua").read_text()
     sample = sample.replace("outer_gap = 10", "binding_layout = 0, outer_gap = 10")
     sample += '\nwm.spawn_once("echo startup marker >&2")\n'
+    sample += 'wm.bind("Super+Shift+B", action.move_to_context("gaming"))\n'
     sample += 'wm.bind("Super+Print", action.exec("echo capture:${LIFT_FOCUSED_GEOMETRY-empty} >&2"))\n'
     config.write_text(sample)
     os.environ.update(

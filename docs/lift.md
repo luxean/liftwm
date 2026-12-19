@@ -109,6 +109,8 @@ wm.config({ default_context = "dev", inner_gap = 6, outer_gap = 8 })
 
 wm.bind("Super+D", a.context("dev"))
 wm.bind("Super+M", a.context("music"))
+wm.bind("Super+Shift+D", a.move_to_context("dev"))
+wm.bind("Super+Shift+M", a.move_to_context("music"))
 wm.bind("Super+Return", a.exec("foot"))
 for i = 1, 9 do
     wm.bind("Super+" .. i, a.workspace(i))
@@ -129,6 +131,7 @@ Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and 
 | Constructor on `wm.action` | Behavior |
 | --- | --- |
 | `context(name)` | Restore a configured context |
+| `move_to_context(name)` | Send the focused window to the destination context's remembered workspace and stay here |
 | `workspace(number)` | Select a local workspace |
 | `toggle_workspace(number)` | Select a local workspace, or return to the previous one if already there |
 | `previous_workspace()` | Switch back and forth between the last two workspaces in this context |
