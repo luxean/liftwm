@@ -2,7 +2,45 @@
 
 LiftWM runs as River's window manager. Each context remembers its current workspace, including an empty one. Each workspace keeps its own windows, split ratios, stacking order and keyboard focus for the lifetime of the session.
 
-## Build and start
+## Install with Nix
+
+With flakes enabled, install LiftWM in your user profile and start a session from a TTY.
+
+```sh
+nix profile add github:luxean/liftwm
+liftwm-session
+```
+
+To run without installing, use `nix run github:luxean/liftwm`. From a checkout, use `nix profile add .` or `nix run .` instead. Running from a Wayland terminal opens a nested session. The host desktop may intercept Super shortcuts.
+
+- `liftwm-session` starts the packaged River compositor with LiftWM. It bypasses River's usual init script. Press **Super+Return** for a terminal and **Super+Shift+Escape** to exit the session.
+- `liftwm` connects to an existing River session. Use it if you manage River startup yourself.
+- The package makes Foot available to the default binding and includes a copy of the Lua config under `share/liftwm/init.lua`. Both launch methods use your normal LiftWM configuration.
+
+To customize a profile install, copy the packaged example once. The commands preserve an existing config.
+
+```sh
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/liftwm"
+mkdir -p "$dir"
+cp -n ~/.nix-profile/share/liftwm/init.lua "$dir/init.lua"
+```
+
+To update or remove the GitHub installation, use `nix profile upgrade liftwm` or `nix profile remove liftwm`.
+
+### NixOS and Home Manager
+
+For a declarative install, add `inputs.liftwm.url = "github:luxean/liftwm";` to your flake and include `liftwm` in the arguments to `outputs`. Add `liftwm.nixosModules.default` to the machine's `modules` list, then rebuild as usual. This installs both commands and registers a **LiftWM** Wayland session for display managers with a session picker. It leaves the default session unchanged.
+
+For a user-only Home Manager install, pass the flake input to your home module and add the package to `home.packages`.
+
+```nix
+{ pkgs, liftwm, ... }:
+{
+  home.packages = [ liftwm.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+}
+```
+
+## Build with Cargo
 
 Use a recent stable Rust toolchain, a C compiler and the development files for libxkbcommon. Cargo builds Lua 5.4 from source. LiftWM uses River's stable window management protocol (interface version 4 or newer) and XKB bindings. The protocol XML in `protocols/` comes from River 0.5.2.
 
@@ -16,7 +54,7 @@ From the project directory, build and start a fresh River session.
 
 ```sh
 cargo build --release --locked
-river -c "exec $PWD/target/release/liftwm"
+river -c 'exec "$PWD/target/release/liftwm"'
 ```
 
 For a regular login session, install the binary with `cargo install --path . --locked` and add `exec liftwm` at the end of your executable River init script, normally `~/.config/river/init`. Ensure the install directory is on your session's PATH. Only one window manager can manage a River session.
@@ -108,6 +146,8 @@ wm.rule({ app_id = "pavucontrol", floating = true })
 Rules use exact, case-sensitive matches on `app_id`, `title` or both when the window opens. The first matching rule wins. Optional fields are `context`, `workspace` and `floating`. A destination rule switches to the destination and focuses the new window. Omitting the workspace uses the destination context's remembered workspace. By default, child dialogs open floating with their parent.
 
 ## Checks
+
+Run `nix flake check` to evaluate the flake and build the package with its Rust tests. For local development and the headless session test, run the following from the repository root.
 
 ```sh
 cargo fmt --check
