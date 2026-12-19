@@ -137,7 +137,7 @@ impl Workspace {
         match *action {
             Action::ToggleFloating => {
                 let was_float = self.remove(id).is_some();
-                self.insert(id, (!was_float).then(|| view.area.floating()));
+                self.insert(id, (!was_float).then(|| view.area.floating(None)));
             }
             Action::Focus(dir) => {
                 if let Some(other) = self.neighbor(id, dir, false, view) {
@@ -290,8 +290,9 @@ impl Desktop {
         let float = rule
             .and_then(|rule| rule.floating)
             .unwrap_or(parent.is_some());
+        let size = rule.and_then(|rule| rule.floating_size);
         self.active_mut()
-            .insert(id, float.then(|| view.area.floating()));
+            .insert(id, float.then(|| view.area.floating(size)));
     }
 
     pub fn close(&mut self, id: Id) {
@@ -402,6 +403,30 @@ mod tests {
             d.action(&Action::FocusTile(number), VIEW);
             assert_eq!(d.active().focused(), Some(expected));
         }
+    }
+
+    #[test]
+    fn floating_rule_sizes_and_centers_the_new_window() {
+        let config = Config::parse(
+            "local wm = require('liftwm')
+             wm.context('main')
+             wm.rule({app_id='dropdown', floating=true, floating_size={0.75, 0.5}})",
+        )
+        .unwrap();
+        let mut d = Desktop::new(&config);
+        d.open(1, Some(&config.rules[0]), None, VIEW);
+        assert_eq!(
+            d.active().positions(VIEW),
+            [(
+                1,
+                Rect {
+                    x: 150,
+                    y: 200,
+                    w: 900,
+                    h: 400
+                }
+            )]
+        );
     }
 
     #[test]

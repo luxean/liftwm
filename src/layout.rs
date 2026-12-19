@@ -41,12 +41,15 @@ impl Rect {
         self
     }
 
-    pub fn floating(self) -> Self {
+    pub fn floating(self, size: Option<(f64, f64)>) -> Self {
+        let (width, height) = size.unwrap_or((2.0 / 3.0, 2.0 / 3.0));
+        let w = (f64::from(self.w) * width).round() as i32;
+        let h = (f64::from(self.h) * height).round() as i32;
         Self {
-            x: self.x + self.w / 6,
-            y: self.y + self.h / 6,
-            w: self.w * 2 / 3,
-            h: self.h * 2 / 3,
+            x: self.x + (self.w - w) / 2,
+            y: self.y + (self.h - h) / 2,
+            w,
+            h,
         }
         .fit(self)
     }

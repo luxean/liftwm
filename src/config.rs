@@ -93,6 +93,7 @@ pub struct Rule {
     pub context: Option<String>,
     pub workspace: Option<u32>,
     pub floating: Option<bool>,
+    pub floating_size: Option<(f64, f64)>,
 }
 
 impl Rule {
@@ -213,6 +214,16 @@ impl Config {
                 "a rule needs app_id or title"
             );
             ensure!(rule.workspace != Some(0), "workspace numbers start at 1");
+            if let Some((width, height)) = rule.floating_size {
+                ensure!(
+                    rule.floating == Some(true),
+                    "floating_size requires floating = true"
+                );
+                ensure!(
+                    [width, height].iter().all(|&n| n > 0.0 && n <= 1.0),
+                    "floating_size must contain two fractions greater than 0 and at most 1"
+                );
+            }
             if let Some(name) = &rule.context {
                 check_context(name)?;
             }
@@ -333,6 +344,9 @@ mod tests {
             "wm.bind('Super+x', wm.action.toggle_workspace(0))",
             "wm.bind('Super+x', wm.action.focus_tile(0))",
             "wm.rule({app_id='a', context='missing'})",
+            "wm.rule({app_id='a', floating_size={0.5, 0.5}})",
+            "wm.rule({app_id='a', floating=true, floating_size={0, 0.5}})",
+            "wm.rule({app_id='a', floating=true, floating_size={0.5, 1.5}})",
             "error('oops')",
         ] {
             let base =

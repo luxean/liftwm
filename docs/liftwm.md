@@ -147,10 +147,12 @@ Commands launched by `exec` receive the focused window's layout rectangle in `LI
 
 ```lua
 wm.rule({ app_id = "spotify", context = "music", workspace = 2 })
-wm.rule({ app_id = "pavucontrol", floating = true })
+wm.rule({ app_id = "dropdown", floating = true, floating_size = { 0.75, 0.5 } })
 ```
 
 Rules use exact, case-sensitive matches on `app_id`, `title` or both when the window opens. The first matching rule wins. Optional fields are `context`, `workspace` and `floating`. A destination rule switches to the destination and focuses the new window. Omitting the workspace uses the destination context's remembered workspace. By default, child dialogs open floating with their parent.
+
+With `floating = true`, use `floating_size = { width, height }` to center a new window at a fraction of the available area. Each fraction must be greater than zero and at most one. The default is two thirds in both directions.
 
 ## Checks
 
