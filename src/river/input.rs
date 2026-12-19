@@ -15,6 +15,21 @@ use crate::{
     },
 };
 
+pub(super) fn spawn(command: &str, geometry: Option<Rect>) {
+    let mut shell = Command::new("sh");
+    const GEOMETRY: &str = "LIFTWM_FOCUSED_GEOMETRY";
+    shell.env_remove(GEOMETRY);
+    if let Some(Rect { x, y, w, h }) = geometry {
+        shell.env(GEOMETRY, format!("{x},{y} {w}x{h}"));
+    }
+    match shell.args(["-c", command]).spawn() {
+        Ok(mut child) => {
+            thread::spawn(move || child.wait());
+        }
+        Err(e) => eprintln!("liftwm: cannot run {command:?}: {e}"),
+    }
+}
+
 pub(super) enum Input {
     Action(Id, Action),
     Focus(Id),
@@ -179,12 +194,18 @@ impl River {
 
     fn execute(&mut self, seat: Id, action: Action, view: View) {
         match action {
-            Action::Exec(command) => match Command::new("sh").args(["-c", &command]).spawn() {
-                Ok(mut child) => {
-                    thread::spawn(move || child.wait());
-                }
-                Err(e) => eprintln!("liftwm: cannot run {command:?}: {e}"),
-            },
+            Action::Exec(command) => {
+                let active = self.desktop.active();
+                let geometry = if active.fullscreen.is_some() {
+                    self.outputs.first().map(|output| output.area)
+                } else {
+                    active
+                        .positions(view)
+                        .into_iter()
+                        .find_map(|(id, rect)| (Some(id) == active.focused()).then_some(rect))
+                };
+                spawn(&command, geometry);
+            }
             Action::ExitSession => self.manager.exit_session(),
             Action::Close => {
                 if let Some(id) = self.desktop.active().focused() {

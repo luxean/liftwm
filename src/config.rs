@@ -152,6 +152,7 @@ impl Default for Settings {
 #[serde(default)]
 struct Draft {
     settings: Settings,
+    startup: Vec<String>,
     contexts: Vec<String>,
     bindings: Vec<(String, Action)>,
     rules: Vec<Rule>,
@@ -160,6 +161,7 @@ struct Draft {
 #[derive(Debug)]
 pub struct Config {
     pub settings: Settings,
+    pub startup: Vec<String>,
     pub contexts: Vec<String>,
     pub bindings: Vec<(Chord, Action)>,
     pub rules: Vec<Rule>,
@@ -175,11 +177,22 @@ impl Config {
         lua.load(source).set_name("init.lua").exec()?;
         let Draft {
             settings,
+            startup,
             contexts,
             bindings,
             rules,
         } = lua.from_value(data)?;
         ensure!(!contexts.is_empty(), "declare at least one context");
+        let check_command = |cmd: &str| -> Result<()> {
+            ensure!(
+                !cmd.trim().is_empty() && !cmd.contains('\0'),
+                "invalid command"
+            );
+            Ok(())
+        };
+        for cmd in &startup {
+            check_command(cmd)?;
+        }
         let mut names = HashSet::new();
         for name in &contexts {
             ensure!(
@@ -220,10 +233,7 @@ impl Config {
                     "dragging requires a mouse button"
                 ),
                 Action::Resize(_, 0) => bail!("resize step must be positive"),
-                Action::Exec(cmd) => ensure!(
-                    !cmd.trim().is_empty() && !cmd.contains('\0'),
-                    "invalid command"
-                ),
+                Action::Exec(cmd) => check_command(cmd)?,
                 _ => {}
             }
             checked.push((chord, action));
@@ -231,6 +241,7 @@ impl Config {
         Ok(Self {
             contexts,
             settings,
+            startup,
             bindings: checked,
             rules,
         })
@@ -311,6 +322,7 @@ mod tests {
     fn invalid_configurations_fail_before_installation() {
         for line in [
             "wm.context('a')",
+            "wm.spawn_once('  ')",
             "wm.config({border_width=-1})",
             "wm.config({border_active='123'})",
             "wm.config({typo=true})",

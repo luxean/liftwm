@@ -48,8 +48,13 @@ def launch(app_id):
 
 
 def exercise():
+    wait_for("startup marker")
+    press("Print")
+    wait_for("capture:empty")
     press("2")
     left = launch("left")
+    press("Print")
+    wait_for(r"capture:10,10 \d+x\d+")
     right = launch("right")
     wait_for(left + r"\.propose_dimensions")
     mark()
@@ -85,6 +90,8 @@ def exercise():
     wait_for(r"focus_window\(" + left)
     press("f")
     wait_for(left + r"\.fullscreen\(")
+    press("Print")
+    wait_for(r"capture:0,0 \d+x\d+")
     press("f")
     wait_for(left + r"\.exit_fullscreen")
     press("2")
@@ -118,6 +125,7 @@ def exercise():
     wait_for(r"focus_window\(" + game)
     press("q")
     wait_for(game + r"\.closed")
+    assert log.read_text().count("startup marker") == 1
 
 
 with tempfile.TemporaryDirectory(prefix="liftwm-") as directory:
@@ -127,6 +135,8 @@ with tempfile.TemporaryDirectory(prefix="liftwm-") as directory:
     config = root / "liftwm/init.lua"
     config.parent.mkdir()
     sample = Path("examples/init.lua").read_text()
+    sample += '\nwm.spawn_once("echo startup marker >&2")\n'
+    sample += 'wm.bind("Super+Print", action.exec("echo capture:${LIFTWM_FOCUSED_GEOMETRY-empty} >&2"))\n'
     config.write_text(sample)
     os.environ.update(
         XDG_RUNTIME_DIR=directory, XDG_CONFIG_HOME=directory, XDG_CACHE_HOME=directory,

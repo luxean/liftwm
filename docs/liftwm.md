@@ -118,6 +118,8 @@ end
 
 Declare at least one uniquely named context. The first is the default unless `default_context` is set. Each starts on workspace 1. Positive workspace numbers are created on demand. A custom file defines all bindings and rules from scratch.
 
+Use `wm.spawn_once("exec channel")` for programs that should launch when LiftWM first takes control of River. Each call starts a separate shell. Reloading the config leaves those programs alone. Changes to startup commands take effect next session.
+
 Use `wm.config` with a settings table. The other settings are `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
 
 Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and an XKB keysym such as `Return`, `space` or `XF86AudioRaiseVolume`. Supported modifiers include `Super`, `Ctrl`, `Shift`, `Alt`, `Mod3` and `Mod5`. Mouse buttons are `MouseLeft`, `MouseMiddle` and `MouseRight`. Duplicate bindings are rejected. LiftWM disables bindings while the session is locked.
@@ -138,6 +140,8 @@ Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and 
 | `exit_session()` | Exit River and end the session |
 
 Directions are `"left"`, `"right"`, `"up"` and `"down"`.
+
+Commands launched by `exec` receive the focused window's layout rectangle in `LIFTWM_FOCUSED_GEOMETRY` (for example `8,8 620x704`). It covers the whole output for a fullscreen window and is unset when no window is focused. Use `grim -g "$LIFTWM_FOCUSED_GEOMETRY"` to capture that area, including borders and anything drawn over it.
 
 ### Place new windows
 

@@ -32,7 +32,7 @@ use crate::{
 };
 use input::{Input, SeatState};
 
-pub fn run(config: Config, updates: channel::Channel<Config>) -> Result<()> {
+pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> {
     let conn = Connection::connect_to_env().context("connect to River")?;
     let (globals, queue) = registry_queue_init::<River>(&conn)?;
     let handle = queue.handle();
@@ -47,6 +47,7 @@ pub fn run(config: Config, updates: channel::Channel<Config>) -> Result<()> {
         keyboard,
         layers: globals.bind(&handle, 1..=1, ()).ok(),
         desktop: Desktop::new(&config),
+        startup: std::mem::take(&mut config.startup),
         config,
         reload: None,
         clients: BTreeMap::new(),
@@ -86,6 +87,7 @@ struct River {
     keyboard: Keyboard,
     layers: Option<LayerShell>,
     desktop: Desktop,
+    startup: Vec<String>,
     config: Config,
     reload: Option<Config>,
     clients: BTreeMap<Id, Client>,
@@ -171,6 +173,9 @@ impl River {
         }
         self.configure_windows();
         self.manager.manage_finish();
+        for command in self.startup.drain(..) {
+            input::spawn(&command, None);
+        }
     }
 
     fn configure_windows(&mut self) {

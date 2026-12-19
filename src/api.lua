@@ -14,6 +14,12 @@ function wm.context(name)
     table.insert(config.contexts, name)
 end
 
+function wm.spawn_once(command)
+    assert(type(command) == "string", "expected a startup command")
+    config.startup = config.startup or {}
+    table.insert(config.startup, command)
+end
+
 function wm.bind(keys, command)
     assert(keys and command, "expected keys and an action")
     config.bindings = config.bindings or {}
