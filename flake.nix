@@ -1,5 +1,5 @@
 {
-  description = "LiftWM, a context-based tiling window manager for River";
+  description = "Lift, a context-based tiling window manager for River";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
@@ -16,34 +16,41 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          liftwm = pkgs.callPackage ./package.nix { };
+          lift = pkgs.callPackage ./package.nix { };
         in
         {
-          inherit liftwm;
-          default = liftwm;
+          inherit lift;
+          default = lift;
         }
       );
 
       checks = forLinux (system: {
-        inherit (self.packages.${system}) liftwm;
+        inherit (self.packages.${system}) lift;
       });
 
-      apps = forLinux (system: {
-        default = {
-          type = "app";
-          program = "${self.packages.${system}.liftwm}/bin/liftwm-session";
-          meta.description = "Start a River session managed by LiftWM";
-        };
-      });
+      apps = forLinux (
+        system:
+        let
+          lift = {
+            type = "app";
+            program = "${self.packages.${system}.lift}/bin/lift-session";
+            meta.description = "Start a River session managed by Lift";
+          };
+        in
+        {
+          inherit lift;
+          default = lift;
+        }
+      );
 
       nixosModules.default =
         { pkgs, ... }:
         let
-          liftwm = self.packages.${pkgs.stdenv.hostPlatform.system}.liftwm;
+          lift = self.packages.${pkgs.stdenv.hostPlatform.system}.lift;
         in
         {
-          environment.systemPackages = [ liftwm ];
-          services.displayManager.sessionPackages = [ liftwm ];
+          environment.systemPackages = [ lift ];
+          services.displayManager.sessionPackages = [ lift ];
         };
     };
 }

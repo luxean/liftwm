@@ -1,4 +1,4 @@
-local wm = require("liftwm")
+local wm = require("lift")
 local bind, action = wm.bind, wm.action
 
 wm.context("work")

@@ -35,27 +35,28 @@ rustPlatform.buildRustPackage {
   buildInputs = [ libxkbcommon ];
 
   postInstall = ''
-    wrapProgram "$out/bin/liftwm" \
+    wrapProgram "$out/bin/lift" \
+      --run 'if [[ -t 0 && -z $WAYLAND_DISPLAY && -z $WAYLAND_SOCKET && -z $DISPLAY ]]; then exec ${placeholder "out"}/bin/lift-session "$@"; fi' \
       --suffix PATH : ${runtimePath}
-    makeWrapper ${lib.getExe river} "$out/bin/liftwm-session" \
-      --add-flag -c --add-flag "exec $out/bin/liftwm"
+    makeWrapper ${lib.getExe river} "$out/bin/lift-session" \
+      --add-flag -c --add-flag "exec $out/bin/lift"
 
-    install -Dm644 examples/init.lua "$out/share/liftwm/init.lua"
+    install -Dm644 examples/init.lua "$out/share/lift/init.lua"
     mkdir -p "$out/share/wayland-sessions"
-    cat > "$out/share/wayland-sessions/liftwm.desktop" <<EOF
+    cat > "$out/share/wayland-sessions/lift.desktop" <<EOF
     [Desktop Entry]
-    Name=LiftWM
-    Comment=River with the LiftWM window manager
-    Exec=$out/bin/liftwm-session
+    Name=Lift
+    Comment=River with the Lift window manager
+    Exec=$out/bin/lift-session
     Type=Application
     DesktopNames=river;
     EOF
   '';
 
-  passthru.providedSessions = [ "liftwm" ];
+  passthru.providedSessions = [ "lift" ];
   meta = {
     inherit (manifest) description;
-    mainProgram = "liftwm";
+    mainProgram = "lift";
     platforms = lib.platforms.linux;
   };
 }

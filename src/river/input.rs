@@ -17,7 +17,7 @@ use crate::{
 
 pub(super) fn spawn(command: &str, geometry: Option<Rect>) {
     let mut shell = Command::new("sh");
-    const GEOMETRY: &str = "LIFTWM_FOCUSED_GEOMETRY";
+    const GEOMETRY: &str = "LIFT_FOCUSED_GEOMETRY";
     shell.env_remove(GEOMETRY);
     if let Some(Rect { x, y, w, h }) = geometry {
         shell.env(GEOMETRY, format!("{x},{y} {w}x{h}"));
@@ -26,7 +26,7 @@ pub(super) fn spawn(command: &str, geometry: Option<Rect>) {
         Ok(mut child) => {
             thread::spawn(move || child.wait());
         }
-        Err(e) => eprintln!("liftwm: cannot run {command:?}: {e}"),
+        Err(e) => eprintln!("lift: cannot run {command:?}: {e}"),
     }
 }
 

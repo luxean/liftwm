@@ -1,5 +1,5 @@
 [package]
-name = "liftwm"
+name = "lift"
 version = "0.1.0"
 edition = "2024"
 description = "A context-based tiling window manager for River"

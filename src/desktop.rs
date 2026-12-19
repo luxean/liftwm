@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn floating_rule_sizes_and_centers_the_new_window() {
         let config = Config::parse(
-            "local wm = require('liftwm')
+            "local wm = require('lift')
              wm.context('main')
              wm.rule({app_id='dropdown', floating=true, floating_size={0.75, 0.5}})",
         )
@@ -452,7 +452,7 @@ mod tests {
     fn reloading_cannot_orphan_windows() {
         let mut d = desktop();
         d.open(1, None, None, VIEW);
-        let changed = Config::parse("require('liftwm').context('renamed')").unwrap();
+        let changed = Config::parse("require('lift').context('renamed')").unwrap();
         assert!(d.reconfigure(&changed).is_err());
         assert_eq!(d.active().focused(), Some(1));
         d.close(1);

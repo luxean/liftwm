@@ -1,48 +1,48 @@
-# LiftWM
+# Lift
 
-LiftWM runs as River's window manager. Each context remembers its current workspace, including an empty one. Each workspace keeps its own windows, split ratios, stacking order and keyboard focus for the lifetime of the session.
+Lift runs as River's window manager. Each context remembers its current workspace, including an empty one. Each workspace keeps its own windows, split ratios, stacking order and keyboard focus for the lifetime of the session.
 
 ## Install with Nix
 
-With flakes enabled, install LiftWM in your user profile and start a session from a TTY.
+With flakes enabled, install Lift in your user profile and start a session from a TTY.
 
 ```sh
-nix profile add github:luxean/liftwm
-liftwm-session
+nix profile add github:luxean/liftwm#lift
+lift
 ```
 
 To run without installing, use `nix run github:luxean/liftwm`. From a checkout, use `nix profile add .` or `nix run .` instead. Running from a Wayland terminal opens a nested session. The host desktop may intercept Super shortcuts.
 
-- `liftwm-session` starts the packaged River compositor with LiftWM. It bypasses River's usual init script. Press **Super+Return** for a terminal and **Super+Shift+Escape** to exit the session.
-- `liftwm` connects to an existing River session. Use it if you manage River startup yourself.
-- The package makes Foot available to the default binding and includes a copy of the Lua config under `share/liftwm/init.lua`. Both launch methods use your normal LiftWM configuration.
+- From a TTY with no display set, the packaged `lift` command starts River with Lift. Inside River, `lift` connects to the running compositor.
+- `lift-session` always starts a new River session, including from another desktop. Both startup paths bypass River's usual init script. Press **Super+Return** for a terminal and **Super+Shift+Escape** to exit the default session.
+- The package makes Foot available to the default binding and includes a copy of the Lua config under `share/lift/init.lua`. Both launch methods use your normal Lift configuration.
 
 To customize a profile install, copy the packaged example once. The commands preserve an existing config.
 
 ```sh
-dir="${XDG_CONFIG_HOME:-$HOME/.config}/liftwm"
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/lift"
 mkdir -p "$dir"
-cp -n ~/.nix-profile/share/liftwm/init.lua "$dir/init.lua"
+cp -n ~/.nix-profile/share/lift/init.lua "$dir/init.lua"
 ```
 
-To update or remove the GitHub installation, use `nix profile upgrade liftwm` or `nix profile remove liftwm`.
+To update or remove the GitHub installation, use `nix profile upgrade lift` or `nix profile remove lift`.
 
 ### NixOS and Home Manager
 
-For a declarative install, add `inputs.liftwm.url = "github:luxean/liftwm";` to your flake and include `liftwm` in the arguments to `outputs`. Add `liftwm.nixosModules.default` to the machine's `modules` list, then rebuild as usual. This installs both commands and registers a **LiftWM** Wayland session for display managers with a session picker. It leaves the default session unchanged.
+For a declarative install, add `inputs.lift.url = "github:luxean/liftwm";` to your flake and include `lift` in the arguments to `outputs`. Add `lift.nixosModules.default` to the machine's `modules` list, then rebuild as usual. This installs both commands and registers a **Lift** Wayland session for display managers with a session picker. It leaves the default session unchanged.
 
 For a user-only Home Manager install, pass the flake input to your home module and add the package to `home.packages`.
 
 ```nix
-{ pkgs, liftwm, ... }:
+{ pkgs, lift, ... }:
 {
-  home.packages = [ liftwm.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+  home.packages = [ lift.packages.${pkgs.stdenv.hostPlatform.system}.default ];
 }
 ```
 
 ## Build with Cargo
 
-Use a recent stable Rust toolchain, a C compiler and the development files for libxkbcommon. Cargo builds Lua 5.4 from source. LiftWM uses River's stable window management protocol (interface version 4 or newer) and XKB bindings. The protocol XML in `protocols/` comes from River 0.5.2.
+Use a recent stable Rust toolchain, a C compiler and the development files for libxkbcommon. Cargo builds Lua 5.4 from source. Lift uses River's stable window management protocol (interface version 4 or newer) and XKB bindings. The protocol XML in `protocols/` comes from River 0.5.2.
 
 On NixOS you can get the tools for building, running and testing with one shell.
 
@@ -54,12 +54,12 @@ From the project directory, build and start a fresh River session.
 
 ```sh
 cargo build --release --locked
-river -c 'exec "$PWD/target/release/liftwm"'
+river -c 'exec "$PWD/target/release/lift"'
 ```
 
-For a regular login session, install the binary with `cargo install --path . --locked` and add `exec liftwm` at the end of your executable River init script, normally `~/.config/river/init`. Ensure the install directory is on your session's PATH. Only one window manager can manage a River session.
+For a regular login session, install the binary with `cargo install --path . --locked` and add `exec lift` at the end of your executable River init script, normally `~/.config/river/init`. Ensure the install directory is on your session's PATH. Only one window manager can manage a River session.
 
-LiftWM uses the first logical output and falls back to the next available output if it disappears. For identical displays, configure mirroring outside LiftWM so River presents a single logical output. Separate logical outputs do not each get a copy of the layout. LiftWM supports layer-shell launchers and selection tools such as Fuzzel and Slurp. There is no built-in indicator, bar integration or IPC service.
+Lift uses the first logical output and falls back to the next available output if it disappears. For identical displays, configure mirroring outside Lift so River presents a single logical output. Separate logical outputs do not each get a copy of the layout. Lift supports layer-shell launchers and selection tools such as Fuzzel and Slurp. There is no built-in indicator, bar integration or IPC service.
 
 ## Try it
 
@@ -85,22 +85,22 @@ Moving the pointer into a window focuses it. Switching contexts with a stationar
 
 ## Configure with Lua
 
-LiftWM uses the [sample configuration](../examples/init.lua) when the config file is missing. To customize it, copy the example to your config directory. These commands preserve an existing config.
+Lift uses the [sample configuration](../examples/init.lua) when the config file is missing. To customize it, copy the example to your config directory. These commands preserve an existing config.
 
 ```sh
-dir="${XDG_CONFIG_HOME:-$HOME/.config}/liftwm"
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/lift"
 mkdir -p "$dir"
 cp -n examples/init.lua "$dir/init.lua"
 ```
 
-LiftWM checks the contents of `init.lua` every 300 ms, including when an editor replaces the file. It evaluates a changed file in a fresh Lua state. Use trusted configuration files and keep side effects out of the top level, since evaluation runs on every edit. Lua builds the bindings and rules. Rust executes actions when triggered.
+Lift checks the contents of `init.lua` every 300 ms, including when an editor replaces the file. It evaluates a changed file in a fresh Lua state. Use trusted configuration files and keep side effects out of the top level, since evaluation runs on every edit. Lua builds the bindings and rules. Rust executes actions when triggered.
 
 A failed reload reports an error on standard error and keeps the previous configuration. A reload that removes or renames an occupied context is rejected. Close its windows before removing it. Existing contexts retain their current workspace, windows and focus. Changed rules apply to newly opened windows.
 
 ### Declare contexts and bindings
 
 ```lua
-local wm = require("liftwm")
+local wm = require("lift")
 local a = wm.action
 
 wm.context("dev")
@@ -118,13 +118,13 @@ end
 
 Declare at least one uniquely named context. The first is the default unless `default_context` is set. Each starts on workspace 1. Positive workspace numbers are created on demand. A custom file defines all bindings and rules from scratch.
 
-Use `wm.spawn_once("exec channel")` for programs that should launch when LiftWM first takes control of River. Each call starts a separate shell. Reloading the config leaves those programs alone. Changes to startup commands take effect next session.
+Use `wm.spawn_once("exec channel")` for programs that should launch when Lift first takes control of River. Each call starts a separate shell. Reloading the config leaves those programs alone. Changes to startup commands take effect next session.
 
 Use `wm.config` with a settings table. Set `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
 
 By default, shortcuts follow the active keyboard layout. Set `binding_layout = 0` to always match shortcuts using the first XKB layout, even when typing in a different layout. XKB layout indices start at zero.
 
-Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and an XKB keysym such as `Return`, `space` or `XF86AudioRaiseVolume`. Supported modifiers include `Super`, `Ctrl`, `Shift`, `Alt`, `Mod3` and `Mod5`. Mouse buttons are `MouseLeft`, `MouseMiddle` and `MouseRight`. Duplicate bindings are rejected. LiftWM disables bindings while the session is locked.
+Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and an XKB keysym such as `Return`, `space` or `XF86AudioRaiseVolume`. Supported modifiers include `Super`, `Ctrl`, `Shift`, `Alt`, `Mod3` and `Mod5`. Mouse buttons are `MouseLeft`, `MouseMiddle` and `MouseRight`. Duplicate bindings are rejected. Lift disables bindings while the session is locked.
 
 | Constructor on `wm.action` | Behavior |
 | --- | --- |
@@ -143,7 +143,7 @@ Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and 
 
 Directions are `"left"`, `"right"`, `"up"` and `"down"`.
 
-Commands launched by `exec` receive the focused window's layout rectangle in `LIFTWM_FOCUSED_GEOMETRY` (for example `8,8 620x704`). It covers the whole output for a fullscreen window and is unset when no window is focused. Use `grim -g "$LIFTWM_FOCUSED_GEOMETRY"` to capture that area, including borders and anything drawn over it.
+Commands launched by `exec` receive the focused window's layout rectangle in `LIFT_FOCUSED_GEOMETRY` (for example `8,8 620x704`). It covers the whole output for a fullscreen window and is unset when no window is focused. Use `grim -g "$LIFT_FOCUSED_GEOMETRY"` to capture that area, including borders and anything drawn over it.
 
 ### Place new windows
 

@@ -1,7 +1,7 @@
 local config = {}
 local action = {}
 local wm = { action = action }
-package.loaded.liftwm = wm
+package.loaded.lift = wm
 
 function wm.config(settings)
     assert(type(settings) == "table", "expected a settings table")

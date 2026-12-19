@@ -140,9 +140,9 @@ impl River {
                     for seat in self.seats.values_mut() {
                         seat.dirty = true
                     }
-                    eprintln!("liftwm: configuration reloaded");
+                    eprintln!("lift: configuration reloaded");
                 }
-                Err(e) => eprintln!("liftwm: reload rejected: {e}"),
+                Err(e) => eprintln!("lift: reload rejected: {e}"),
             }
         }
         if let Some(layer) = self

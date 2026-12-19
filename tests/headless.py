@@ -128,16 +128,16 @@ def exercise():
     assert log.read_text().count("startup marker") == 1
 
 
-with tempfile.TemporaryDirectory(prefix="liftwm-") as directory:
+with tempfile.TemporaryDirectory(prefix="lift-") as directory:
     root = Path(directory)
     display = root / "display"
     log = root / "wm.log"
-    config = root / "liftwm/init.lua"
+    config = root / "lift/init.lua"
     config.parent.mkdir()
     sample = Path("examples/init.lua").read_text()
     sample = sample.replace("outer_gap = 10", "binding_layout = 0, outer_gap = 10")
     sample += '\nwm.spawn_once("echo startup marker >&2")\n'
-    sample += 'wm.bind("Super+Print", action.exec("echo capture:${LIFTWM_FOCUSED_GEOMETRY-empty} >&2"))\n'
+    sample += 'wm.bind("Super+Print", action.exec("echo capture:${LIFT_FOCUSED_GEOMETRY-empty} >&2"))\n'
     config.write_text(sample)
     os.environ.update(
         XDG_RUNTIME_DIR=directory, XDG_CONFIG_HOME=directory, XDG_CACHE_HOME=directory,
@@ -151,7 +151,7 @@ with tempfile.TemporaryDirectory(prefix="liftwm-") as directory:
     river = subprocess.Popen([
         "river", "-no-xwayland", "-c",
         'echo "$WAYLAND_DISPLAY" > "$XDG_RUNTIME_DIR/display"; '
-        'WAYLAND_DEBUG=client exec ./target/debug/liftwm 2>"$XDG_RUNTIME_DIR/wm.log"',
+        'WAYLAND_DEBUG=client exec ./target/debug/lift 2>"$XDG_RUNTIME_DIR/wm.log"',
     ], stderr=diagnostics)
     try:
         wait_for(r"\.manage_finish")

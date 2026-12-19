@@ -173,10 +173,7 @@ pub struct Config {
 impl Config {
     pub fn parse(source: &str) -> Result<Self> {
         let lua = Lua::new();
-        let data = lua
-            .load(include_str!("api.lua"))
-            .set_name("liftwm")
-            .eval()?;
+        let data = lua.load(include_str!("api.lua")).set_name("lift").eval()?;
         lua.load(source).set_name("init.lua").exec()?;
         let Draft {
             settings,
@@ -274,7 +271,7 @@ pub fn path() -> Result<PathBuf> {
         .filter(|p| p.is_absolute())
         .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
         .context("set HOME or XDG_CONFIG_HOME")?;
-    Ok(dir.join("liftwm/init.lua"))
+    Ok(dir.join("lift/init.lua"))
 }
 
 pub fn load_and_watch(path: PathBuf) -> Result<(Config, channel::Channel<Config>)> {
@@ -352,7 +349,7 @@ mod tests {
             "error('oops')",
         ] {
             let base =
-                "local wm=require('liftwm'); wm.context('a'); wm.bind('Super+Q',wm.action.close())";
+                "local wm=require('lift'); wm.context('a'); wm.bind('Super+Q',wm.action.close())";
             assert!(Config::parse(base).is_ok());
             assert!(Config::parse(&format!("{base}; {line}")).is_err(), "{line}");
         }
