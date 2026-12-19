@@ -31,3 +31,25 @@ pub mod layer {
     use self::__interfaces::*;
     wayland_scanner::generate_client_code!("protocols/river-layer-shell-v1.xml");
 }
+
+pub mod input {
+    use wayland_client;
+    use wayland_client::protocol::wl_output;
+    pub mod __interfaces {
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/river-input-management-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/river-input-management-v1.xml");
+}
+
+pub mod libinput {
+    use super::input::river_input_device_v1;
+    use wayland_client;
+    pub mod __interfaces {
+        use super::super::input::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/river-libinput-config-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/river-libinput-config-v1.xml");
+}

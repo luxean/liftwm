@@ -124,6 +124,12 @@ Use `wm.spawn_once("exec channel")` for programs that should launch when Lift fi
 
 Use `wm.config` with a settings table. Set `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
 
+Add `mouse_sensitivity = -0.5` to your `wm.config` table to slow the pointer down. Values range from `-1` (slowest) through `0` (device default) to `1` (fastest). Lift leaves the acceleration profile unchanged.
+
+Lift applies the speed to existing and newly connected libinput pointers that support speed adjustment. It skips devices with tap-to-click support, such as touchpads. In a nested session, the host desktop controls mouse speed.
+
+While `mouse_sensitivity` is set, Lift reapplies it if another tool changes the speed. Omit it to let another tool manage speed, or remove it on reload to restore each mouse's previous speed.
+
 By default, shortcuts follow the active keyboard layout. Set `binding_layout = 0` to always match shortcuts using the first XKB layout, even when typing in a different layout. XKB layout indices start at zero.
 
 Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and an XKB keysym such as `Return`, `space` or `XF86AudioRaiseVolume`. Supported modifiers include `Super`, `Ctrl`, `Shift`, `Alt`, `Mod3` and `Mod5`. Mouse buttons are `MouseLeft`, `MouseMiddle` and `MouseRight`. Duplicate bindings are rejected. Lift disables bindings while the session is locked.

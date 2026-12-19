@@ -1,4 +1,5 @@
 mod input;
+mod mouse;
 
 use std::collections::BTreeMap;
 
@@ -46,6 +47,7 @@ pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> 
         manager,
         keyboard,
         layers: globals.bind(&handle, 1..=1, ()).ok(),
+        mice: mouse::Mice::new(globals),
         desktop: Desktop::new(&config),
         startup: std::mem::take(&mut config.startup),
         config,
@@ -59,6 +61,9 @@ pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> 
         finished: false,
         unavailable: false,
     };
+    state
+        .mice
+        .configure(state.config.settings.mouse_sensitivity, &handle);
 
     let mut event_loop = EventLoop::try_new()?;
     WaylandSource::new(conn, queue)
@@ -86,6 +91,7 @@ struct River {
     manager: Manager,
     keyboard: Keyboard,
     layers: Option<LayerShell>,
+    mice: mouse::Mice,
     desktop: Desktop,
     startup: Vec<String>,
     config: Config,
@@ -136,6 +142,9 @@ impl River {
         if let Some(next) = self.reload.take() {
             match self.desktop.reconfigure(&next) {
                 Ok(()) => {
+                    if next.settings.mouse_sensitivity != self.config.settings.mouse_sensitivity {
+                        self.mice.configure(next.settings.mouse_sensitivity, qh);
+                    }
                     self.config = next;
                     for seat in self.seats.values_mut() {
                         seat.dirty = true
