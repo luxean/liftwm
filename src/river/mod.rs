@@ -16,6 +16,10 @@ use crate::{
     desktop::{Desktop, View},
     layout::{Id, Rect},
     protocol::{
+        layer::{
+            river_layer_shell_output_v1::RiverLayerShellOutputV1 as LayerOutput,
+            river_layer_shell_v1::RiverLayerShellV1 as LayerShell,
+        },
         wm::{
             river_node_v1::RiverNodeV1 as Node,
             river_output_v1::{self as output, RiverOutputV1 as Output},
@@ -41,6 +45,7 @@ pub fn run(config: Config, updates: channel::Channel<Config>) -> Result<()> {
     let mut state = River {
         manager,
         keyboard,
+        layers: globals.bind(&handle, 1..=1, ()).ok(),
         desktop: Desktop::new(&config),
         config,
         reload: None,
@@ -79,17 +84,24 @@ pub fn run(config: Config, updates: channel::Channel<Config>) -> Result<()> {
 struct River {
     manager: Manager,
     keyboard: Keyboard,
+    layers: Option<LayerShell>,
     desktop: Desktop,
     config: Config,
     reload: Option<Config>,
     clients: BTreeMap<Id, Client>,
     incoming: Vec<Id>,
-    outputs: Vec<(Output, Rect)>,
+    outputs: Vec<OutputState>,
     seats: BTreeMap<Id, SeatState>,
     inputs: Vec<Input>,
     locked: bool,
     finished: bool,
     unavailable: bool,
+}
+
+struct OutputState {
+    proxy: Output,
+    area: Rect,
+    layer: Option<LayerOutput>,
 }
 
 struct Client {
@@ -110,7 +122,7 @@ fn id(proxy: &impl Proxy) -> Id {
 
 impl River {
     fn view(&self) -> Option<View> {
-        let (_, area) = self.outputs.first()?;
+        let area = self.outputs.first()?.area;
         let settings = &self.config.settings;
         Some(View {
             area: area.inset(settings.outer_gap.into()),
@@ -130,6 +142,13 @@ impl River {
                 }
                 Err(e) => eprintln!("liftwm: reload rejected: {e}"),
             }
+        }
+        if let Some(layer) = self
+            .outputs
+            .first()
+            .and_then(|output| output.layer.as_ref())
+        {
+            layer.set_default();
         }
         self.update_seats(qh);
         if let Some(view) = self.view() {
@@ -168,7 +187,7 @@ impl River {
                 .outputs
                 .first()
                 .filter(|_| active.fullscreen == Some(id))
-                .map(|(output, _)| output);
+                .map(|output| &output.proxy);
             if fullscreen != client.fullscreen_on.as_ref() {
                 if let Some(output) = fullscreen {
                     window.inform_fullscreen();
@@ -207,7 +226,7 @@ impl River {
         }
         let focus = active.focused().filter(|id| positions.contains_key(id));
         for seat in self.seats.values_mut() {
-            if self.locked {
+            if self.locked || seat.layer_exclusive {
                 seat.focus = None;
             } else if seat.focus != focus {
                 if let Some(id) = focus {
@@ -305,9 +324,20 @@ impl Dispatch<Manager, ()> for River {
                     },
                 );
             }
-            wm::Event::Output { id: output } => state.outputs.push((output, Rect::default())),
+            wm::Event::Output { id: output } => state.outputs.push(OutputState {
+                layer: state
+                    .layers
+                    .as_ref()
+                    .map(|layers| layers.get_output(&output, qh, ())),
+                proxy: output,
+                area: Rect::default(),
+            }),
             wm::Event::Seat { id: seat } => {
-                state.seats.insert(id(&seat), SeatState::new(seat));
+                let layer = state
+                    .layers
+                    .as_ref()
+                    .map(|layers| layers.get_seat(&seat, qh, id(&seat)));
+                state.seats.insert(id(&seat), SeatState::new(seat, layer));
             }
         }
     }
@@ -322,9 +352,14 @@ impl Dispatch<Output, ()> for River {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Some((_, area)) = state.outputs.iter_mut().find(|(output, _)| output == proxy) else {
+        let Some(output) = state
+            .outputs
+            .iter_mut()
+            .find(|output| &output.proxy == proxy)
+        else {
             return;
         };
+        let area = &mut output.area;
         match event {
             output::Event::Dimensions { width, height } => {
                 area.w = width;
@@ -335,7 +370,10 @@ impl Dispatch<Output, ()> for River {
                 area.y = y;
             }
             output::Event::Removed => {
-                state.outputs.retain(|(output, _)| output != proxy);
+                if let Some(layer) = &output.layer {
+                    layer.destroy();
+                }
+                state.outputs.retain(|output| &output.proxy != proxy);
                 proxy.destroy();
             }
             _ => {}
@@ -405,3 +443,5 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for River {
 
 delegate_noop!(River: ignore Node);
 delegate_noop!(River: ignore Keyboard);
+delegate_noop!(River: ignore LayerShell);
+delegate_noop!(River: ignore LayerOutput);

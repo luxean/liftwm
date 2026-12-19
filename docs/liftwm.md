@@ -47,7 +47,7 @@ Use a recent stable Rust toolchain, a C compiler and the development files for l
 On NixOS you can get the tools for building, running and testing with one shell.
 
 ```sh
-nix-shell -p cargo rustc clippy rustfmt libxkbcommon river foot python3 wtype wlrctl
+nix-shell -p cargo rustc clippy rustfmt libxkbcommon river foot fuzzel python3 wtype wlrctl
 ```
 
 From the project directory, build and start a fresh River session.
@@ -59,7 +59,7 @@ river -c 'exec "$PWD/target/release/liftwm"'
 
 For a regular login session, install the binary with `cargo install --path . --locked` and add `exec liftwm` at the end of your executable River init script, normally `~/.config/river/init`. Ensure the install directory is on your session's PATH. Only one window manager can manage a River session.
 
-LiftWM uses the first logical output and falls back to the next available output if it disappears. For identical displays, configure mirroring outside LiftWM so River presents a single logical output. Separate logical outputs do not each get a copy of the layout. There is no built-in indicator, bar integration or IPC service.
+LiftWM uses the first logical output and falls back to the next available output if it disappears. For identical displays, configure mirroring outside LiftWM so River presents a single logical output. Separate logical outputs do not each get a copy of the layout. LiftWM supports layer-shell launchers and selection tools such as Fuzzel and Slurp. There is no built-in indicator, bar integration or IPC service.
 
 ## Try it
 
@@ -157,4 +157,4 @@ cargo build --locked
 python3 tests/headless.py
 ```
 
-The last check starts an isolated, headless River session with Foot, wtype and wlrctl. It exercises focus, resizing, floating, window moves, fullscreen, rule-driven context switches and automatic reloads.
+The last check starts an isolated, headless River session with Foot, Fuzzel, wtype and wlrctl. It exercises layer-shell launcher focus and restoration, resizing, floating, window moves, fullscreen, rule-driven context switches and automatic reloads.

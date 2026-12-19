@@ -1,4 +1,4 @@
-"""Run from the repo root after cargo build. Requires River, foot, wtype and wlrctl."""
+"""Run from the repo root after cargo build. Requires River, foot, fuzzel, wtype and wlrctl."""
 
 import os
 from pathlib import Path
@@ -58,6 +58,19 @@ def exercise():
     mark()
     subprocess.run(["wlrctl", "pointer", "move", "-800", "0"], check=True, timeout=3)
     wait_for(r"focus_window\(" + left)
+
+    mark()
+    menu = subprocess.Popen(
+        ["fuzzel", "--dmenu"], stdin=subprocess.PIPE, stderr=diagnostics
+    )
+    clients.append(menu)
+    menu.stdin.write(b"one\ntwo\n")
+    menu.stdin.close()
+    wait_for(r"\.focus_exclusive")
+    subprocess.run(["wtype", "-k", "Escape"], check=True, timeout=3)
+    wait_for(r"\.focus_none")
+    wait_for(r"focus_window\(" + left)
+    menu.wait(timeout=3)
 
     press("l", "ctrl")
     wait_for(left + r"\.propose_dimensions")

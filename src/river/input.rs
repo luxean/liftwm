@@ -6,6 +6,7 @@ use super::{Edges, Id, Rect, River, Seat, View, id};
 use crate::{
     config::{Action, Trigger},
     protocol::{
+        layer::river_layer_shell_seat_v1::{self as layer, RiverLayerShellSeatV1 as LayerSeat},
         wm::{
             river_pointer_binding_v1::{self as pointer, RiverPointerBindingV1 as Button},
             river_seat_v1 as seat,
@@ -28,6 +29,8 @@ pub(super) struct SeatState {
     pub proxy: Seat,
     pub dirty: bool,
     pub focus: Option<Id>,
+    pub layer_exclusive: bool,
+    layer: Option<LayerSeat>,
     keys: Vec<Key>,
     buttons: Vec<Button>,
     over: Option<Id>,
@@ -46,9 +49,11 @@ struct Drag {
 }
 
 impl SeatState {
-    pub fn new(proxy: Seat) -> Self {
+    pub fn new(proxy: Seat, layer: Option<LayerSeat>) -> Self {
         Self {
             proxy,
+            layer,
+            layer_exclusive: false,
             dirty: true,
             focus: None,
             keys: Vec::new(),
@@ -90,6 +95,7 @@ impl River {
         for (&key, seat) in &mut self.seats {
             // River can send an enter after a layout change under a stationary cursor.
             if !self.locked
+                && !seat.layer_exclusive
                 && seat.entered
                 && seat.moved
                 && seat.drag.is_none()
@@ -349,6 +355,9 @@ impl Dispatch<Seat, ()> for River {
                     state.inputs.push(Input::ResizeEnded(*window));
                 }
                 seat.unbind();
+                if let Some(layer) = &seat.layer {
+                    layer.destroy();
+                }
                 proxy.destroy();
                 state.seats.remove(&key);
             }
@@ -367,6 +376,25 @@ impl Dispatch<Seat, ()> for River {
             seat::Event::OpDelta { dx, dy } => state.inputs.push(Input::Motion(key, dx, dy)),
             seat::Event::OpRelease => state.inputs.push(Input::Release(key)),
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<LayerSeat, Id> for River {
+    fn event(
+        state: &mut Self,
+        _: &LayerSeat,
+        event: layer::Event,
+        key: &Id,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let Some(seat) = state.seats.get_mut(key) else {
+            return;
+        };
+        seat.layer_exclusive = matches!(event, layer::Event::FocusExclusive);
+        if matches!(event, layer::Event::FocusNone) {
+            seat.focus = None;
         }
     }
 }
