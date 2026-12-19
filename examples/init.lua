@@ -7,6 +7,7 @@ wm.context("personal")
 
 wm.config({
     default_context = "work",
+    -- mouse_accel_profile = "flat",
     -- mouse_sensitivity = -0.5,
     inner_gap = 5,
     outer_gap = 10,

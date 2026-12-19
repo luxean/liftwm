@@ -129,6 +129,7 @@ def exercise():
     replacement.write_text(
         sample.replace("Super+B", "Super+Z")
         .replace("outer_gap = 10", "outer_gap = 20")
+        .replace("-- mouse_accel_profile", "mouse_accel_profile")
         .replace("-- mouse_sensitivity", "mouse_sensitivity")
     )
     replacement.replace(config)

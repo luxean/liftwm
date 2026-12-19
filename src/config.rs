@@ -126,11 +126,19 @@ impl TryFrom<String> for Color {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MouseAccelProfile {
+    Flat,
+    Adaptive,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     default_context: Option<String>,
     pub binding_layout: Option<u32>,
+    pub mouse_accel_profile: Option<MouseAccelProfile>,
     pub mouse_sensitivity: Option<f64>,
     pub inner_gap: u16,
     pub outer_gap: u16,
@@ -144,6 +152,7 @@ impl Default for Settings {
         Self {
             default_context: None,
             binding_layout: None,
+            mouse_accel_profile: None,
             mouse_sensitivity: None,
             inner_gap: 5,
             outer_gap: 10,
@@ -324,6 +333,7 @@ mod tests {
     fn sample_expands_bindings_and_rules() {
         let config = Config::parse(DEFAULT).unwrap();
         assert_eq!(config.initial(), "work");
+        assert_eq!(config.settings.mouse_accel_profile, None);
         assert_eq!(config.settings.mouse_sensitivity, None);
         assert_eq!(config.settings.border_active.0[0], 0x89898989);
         assert!(config.bindings.contains(&(
@@ -336,6 +346,21 @@ mod tests {
         )));
         assert!(config.rules[0].matches(Some("steam"), None));
         assert!(!config.rules[0].matches(Some("other"), None));
+    }
+
+    #[test]
+    fn mouse_accel_profile_works_without_a_speed_override() {
+        for (name, profile) in [
+            ("flat", MouseAccelProfile::Flat),
+            ("adaptive", MouseAccelProfile::Adaptive),
+        ] {
+            let config = Config::parse(&format!(
+                "local wm=require('lift'); wm.context('a'); wm.config({{mouse_accel_profile='{name}'}})"
+            ))
+            .unwrap();
+            assert_eq!(config.settings.mouse_accel_profile, Some(profile));
+            assert_eq!(config.settings.mouse_sensitivity, None);
+        }
     }
 
     #[test]
@@ -356,6 +381,8 @@ mod tests {
             "wm.spawn_once('  ')",
             "wm.config({border_width=-1})",
             "wm.config({border_active='123'})",
+            "wm.config({mouse_accel_profile='fast'})",
+            "wm.config({mouse_accel_profile=true})",
             "wm.config({mouse_sensitivity=-1.01})",
             "wm.config({mouse_sensitivity=1.01})",
             "wm.config({mouse_sensitivity=0/0})",

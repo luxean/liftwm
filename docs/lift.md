@@ -124,11 +124,18 @@ Use `wm.spawn_once("exec channel")` for programs that should launch when Lift fi
 
 Use `wm.config` with a settings table. Set `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
 
-Add `mouse_sensitivity = -0.5` to your `wm.config` table to slow the pointer down. Values range from `-1` (slowest) through `0` (device default) to `1` (fastest). Lift leaves the acceleration profile unchanged.
+Add `mouse_accel_profile = "flat"` to your `wm.config` table to move the pointer the same distance for a given mouse movement, regardless of how fast you move. Use `"adaptive"` for speed-dependent acceleration. Lift skips unsupported profiles and leaves existing custom curves alone.
 
-Lift applies the speed to existing and newly connected libinput pointers that support speed adjustment. It skips devices with tap-to-click support, such as touchpads. In a nested session, the host desktop controls mouse speed.
+Set `mouse_sensitivity` independently to adjust speed from `-1` (slowest) through `0` (device default) to `1` (fastest). For example, these two fields give you slower movement with a constant multiplier.
 
-While `mouse_sensitivity` is set, Lift reapplies it if another tool changes the speed. Omit it to let another tool manage speed, or remove it on reload to restore each mouse's previous speed.
+```lua
+wm.config({
+    mouse_accel_profile = "flat",
+    mouse_sensitivity = -0.5,
+})
+```
+
+Lift applies each setting to existing and newly connected libinput pointers and reapplies it if another tool changes it. Omit either field to leave that setting alone. Removing a field on reload restores its previous value for each mouse. Lift skips devices with tap-to-click support, such as touchpads. In a nested session, the host desktop controls mouse movement.
 
 By default, shortcuts follow the active keyboard layout. Set `binding_layout = 0` to always match shortcuts using the first XKB layout, even when typing in a different layout. XKB layout indices start at zero.
 

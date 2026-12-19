@@ -61,9 +61,7 @@ pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> 
         finished: false,
         unavailable: false,
     };
-    state
-        .mice
-        .configure(state.config.settings.mouse_sensitivity, &handle);
+    state.mice.configure(&state.config.settings, &handle);
 
     let mut event_loop = EventLoop::try_new()?;
     WaylandSource::new(conn, queue)
@@ -142,9 +140,7 @@ impl River {
         if let Some(next) = self.reload.take() {
             match self.desktop.reconfigure(&next) {
                 Ok(()) => {
-                    if next.settings.mouse_sensitivity != self.config.settings.mouse_sensitivity {
-                        self.mice.configure(next.settings.mouse_sensitivity, qh);
-                    }
+                    self.mice.configure(&next.settings, qh);
                     self.config = next;
                     for seat in self.seats.values_mut() {
                         seat.dirty = true
