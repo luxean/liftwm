@@ -69,7 +69,7 @@ With the default config, press **Super+2** in the work context and **Super+Retur
 | --- | --- |
 | Super+A / B / C | Select work / gaming / personal, or go back if already there |
 | Super+1 through 9 | Select a workspace in this context |
-| Super+Shift+1 through 9 | Send the focused window to that workspace and stay here |
+| Super+Shift+1 through 9 | Move the focused window to that workspace and follow it |
 | Super+Return | Launch Foot |
 | Super+Q | Ask the focused window to close |
 | Super+F | Toggle fullscreen |
@@ -120,7 +120,9 @@ end
 
 Declare at least one uniquely named context. The first is the default unless `default_context` is set. Each starts on workspace 1. Positive workspace numbers are created on demand. A custom file defines all bindings and rules from scratch.
 
-Use `toggle_context(name)` to go back when you press the active context's shortcut. For a dedicated shortcut that switches between the last two contexts, bind `previous_context()`. Going back does nothing until you have visited a second context. A window rule that switches contexts updates this history. Sending a window to another context leaves the history unchanged.
+Use `toggle_context(name)` to go back when you press the active context's shortcut. For a dedicated shortcut that switches between the last two contexts, bind `previous_context()`. Going back does nothing until you have visited a second context. A window rule that switches contexts updates this history.
+
+Moving a window to another context or workspace switches to the destination and keeps the window focused. Use `previous_context()` or `previous_workspace()` to return to where you started. If no window is focused or the destination is already active, the move does nothing.
 
 Use `wm.spawn_once("exec channel")` for programs that should launch when Lift first takes control of River. Each call starts a separate shell. Reloading the config leaves those programs alone. Changes to startup commands take effect next session.
 
@@ -148,11 +150,11 @@ Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and 
 | `context(name)` | Select a configured context and stay there if already active |
 | `toggle_context(name)` | Select a context, or return to the previous one if already there |
 | `previous_context()` | Switch back and forth between the last two contexts |
-| `move_to_context(name)` | Send the focused window to the destination context's remembered workspace and stay here |
+| `move_to_context(name)` | Move the focused window to the context's remembered workspace and follow it |
 | `workspace(number)` | Select a local workspace |
 | `toggle_workspace(number)` | Select a local workspace, or return to the previous one if already there |
 | `previous_workspace()` | Switch back and forth between the last two workspaces in this context |
-| `move_to_workspace(number)` | Move the focused window within its context |
+| `move_to_workspace(number)` | Move the focused window to a local workspace and follow it |
 | `exec(command)` | Launch a command through `sh -c` |
 | `focus(direction)`, `move(direction)` | Select or move a window in a direction |
 | `focus_tile(number)` | Focus a tile in split-tree order, starting at 1 and skipping floating windows |
