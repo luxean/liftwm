@@ -2,7 +2,7 @@ use std::{process::Command, thread};
 
 use wayland_client::{Connection, Dispatch, QueueHandle};
 
-use super::{Edges, Id, Rect, River, Seat, View, id};
+use super::{Edges, Frame, Id, Rect, River, Seat, View, id};
 use crate::{
     config::{Action, Trigger},
     protocol::{
@@ -315,14 +315,14 @@ impl River {
         }
     }
 
-    pub(super) fn render_drag(&self) {
+    pub(super) fn render_drag(&self, view: View) {
         for drag in self.seats.values().filter_map(|s| s.drag.as_ref()) {
             if drag.resize.is_none() && !self.desktop.active().floating(drag.window) {
                 let client = &self.clients[&drag.window];
-                let pos = drag
-                    .geometry(drag.delta.0, drag.delta.1)
-                    .inset(self.config.settings.border_width.into());
-                client.node.set_position(pos.x, pos.y);
+                let pos = Frame::new(drag.rect, view.area, false, &self.config.settings).content;
+                client
+                    .node
+                    .set_position(pos.x + drag.delta.0, pos.y + drag.delta.1);
                 client.node.place_top();
             }
         }

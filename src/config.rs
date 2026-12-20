@@ -145,6 +145,8 @@ pub struct Settings {
     pub inner_gap: u16,
     pub outer_gap: u16,
     pub border_width: u16,
+    pub smart_borders: bool,
+    pub focus_stripe: u16,
     pub border_active: Color,
     pub border_inactive: Color,
 }
@@ -159,6 +161,8 @@ impl Default for Settings {
             inner_gap: 5,
             outer_gap: 10,
             border_width: 2,
+            smart_borders: false,
+            focus_stripe: 0,
             border_active: Color::rgb(0x89b4fa),
             border_inactive: Color::rgb(0x45475a),
         }
@@ -340,6 +344,8 @@ mod tests {
         assert_eq!(config.settings.mouse_accel_profile, None);
         assert_eq!(config.settings.mouse_sensitivity, None);
         assert_eq!(config.settings.border_active.0[0], 0x89898989);
+        assert!(!config.settings.smart_borders);
+        assert_eq!(config.settings.focus_stripe, 0);
         assert!(config.bindings.contains(&(
             Chord::parse("shift+super+9").unwrap(),
             Action::MoveToWorkspace(9)
@@ -350,6 +356,20 @@ mod tests {
         )));
         assert!(config.rules[0].matches(Some("steam"), None));
         assert!(!config.rules[0].matches(Some("other"), None));
+    }
+
+    #[test]
+    fn gapless_tiles_can_have_a_lavender_stripe_without_borders() {
+        let config = Config::parse(
+            r##"local wm = require("lift")
+                wm.context("work")
+                wm.config({ inner_gap=0, outer_gap=0, border_width=0, smart_borders=true,
+                            focus_stripe=2, border_active="#b4befe" })"##,
+        )
+        .unwrap();
+        assert!(config.settings.smart_borders);
+        assert_eq!(config.settings.focus_stripe, 2);
+        assert_eq!(config.settings.border_active.0, Color::rgb(0xb4befe).0);
     }
 
     #[test]
@@ -384,6 +404,10 @@ mod tests {
             "wm.context('a')",
             "wm.spawn_once('  ')",
             "wm.config({border_width=-1})",
+            "wm.config({smart_borders='yes'})",
+            "wm.config({focus_stripe=-1})",
+            "wm.config({focus_stripe=1.5})",
+            "wm.config({focus_stripe=65536})",
             "wm.config({border_active='123'})",
             "wm.config({mouse_accel_profile='fast'})",
             "wm.config({mouse_accel_profile=true})",
