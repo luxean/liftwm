@@ -63,11 +63,11 @@ Lift uses the first logical output and falls back to the next available output i
 
 ## Try it
 
-With the default config, press **Super+2** in the work context and **Super+Return** to open Foot. Press **Super+B**, then **Super+5** to visit an empty gaming workspace. **Super+A** returns to the terminal on work workspace 2. **Super+B** returns to the empty gaming workspace 5.
+With the default config, press **Super+2** in the work context and **Super+Return** to open Foot. Press **Super+B**, then **Super+5** to visit an empty gaming workspace. **Super+A** returns to the terminal on work workspace 2. Press **Super+A** again to go back to gaming workspace 5. Each further press of **Super+A** switches between the two.
 
 | Default binding | Action |
 | --- | --- |
-| Super+A / B / C | Select work / gaming / personal |
+| Super+A / B / C | Select work / gaming / personal, or go back if already there |
 | Super+1 through 9 | Select a workspace in this context |
 | Super+Shift+1 through 9 | Send the focused window to that workspace and stay here |
 | Super+Return | Launch Foot |
@@ -107,8 +107,8 @@ wm.context("dev")
 wm.context("music")
 wm.config({ default_context = "dev", inner_gap = 6, outer_gap = 8 })
 
-wm.bind("Super+D", a.context("dev"))
-wm.bind("Super+M", a.context("music"))
+wm.bind("Super+D", a.toggle_context("dev"))
+wm.bind("Super+M", a.toggle_context("music"))
 wm.bind("Super+Shift+D", a.move_to_context("dev"))
 wm.bind("Super+Shift+M", a.move_to_context("music"))
 wm.bind("Super+Return", a.exec("foot"))
@@ -119,6 +119,8 @@ end
 ```
 
 Declare at least one uniquely named context. The first is the default unless `default_context` is set. Each starts on workspace 1. Positive workspace numbers are created on demand. A custom file defines all bindings and rules from scratch.
+
+Use `toggle_context(name)` to go back when you press the active context's shortcut. For a dedicated shortcut that switches between the last two contexts, bind `previous_context()`. Going back does nothing until you have visited a second context. A window rule that switches contexts updates this history. Sending a window to another context leaves the history unchanged.
 
 Use `wm.spawn_once("exec channel")` for programs that should launch when Lift first takes control of River. Each call starts a separate shell. Reloading the config leaves those programs alone. Changes to startup commands take effect next session.
 
@@ -143,7 +145,9 @@ Use `wm.bind(chord, action)` with a plus-separated combination of modifiers and 
 
 | Constructor on `wm.action` | Behavior |
 | --- | --- |
-| `context(name)` | Restore a configured context |
+| `context(name)` | Select a configured context and stay there if already active |
+| `toggle_context(name)` | Select a context, or return to the previous one if already there |
+| `previous_context()` | Switch back and forth between the last two contexts |
 | `move_to_context(name)` | Send the focused window to the destination context's remembered workspace and stay here |
 | `workspace(number)` | Select a local workspace |
 | `toggle_workspace(number)` | Select a local workspace, or return to the previous one if already there |

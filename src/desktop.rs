@@ -231,6 +231,7 @@ impl Context {
 pub struct Desktop {
     contexts: BTreeMap<String, Context>,
     current: String,
+    previous: Option<String>,
 }
 
 impl Desktop {
@@ -242,6 +243,7 @@ impl Desktop {
                 .map(|name| (name.clone(), Context::default()))
                 .collect(),
             current: config.initial().to_owned(),
+            previous: None,
         }
     }
 
@@ -260,8 +262,19 @@ impl Desktop {
         }
         if !self.contexts.contains_key(&self.current) {
             self.current = config.initial().to_owned();
+            self.previous = None;
+        } else if let Some(name) = &self.previous
+            && !self.contexts.contains_key(name)
+        {
+            self.previous = None;
         }
         Ok(())
+    }
+
+    fn select_context(&mut self, name: &str) {
+        if name != self.current && self.contexts.contains_key(name) {
+            self.previous = Some(std::mem::replace(&mut self.current, name.to_owned()));
+        }
     }
 
     pub fn active(&self) -> &Workspace {
@@ -285,12 +298,12 @@ impl Desktop {
     }
 
     pub fn open(&mut self, id: Id, rule: Option<&Rule>, parent: Option<Id>, view: View) {
+        let destination = rule.and_then(|rule| rule.context.as_ref());
         if let Some((name, number)) = parent.and_then(|id| self.location(id)) {
-            self.current = name;
-            self.contexts.get_mut(&self.current).unwrap().select(number);
-        }
-        if let Some(name) = rule.and_then(|rule| rule.context.as_ref()) {
-            self.current.clone_from(name);
+            self.contexts.get_mut(&name).unwrap().select(number);
+            self.select_context(destination.unwrap_or(&name));
+        } else if let Some(name) = destination {
+            self.select_context(name);
         }
         if let Some(number) = rule.and_then(|rule| rule.workspace) {
             self.contexts.get_mut(&self.current).unwrap().select(number);
@@ -314,9 +327,11 @@ impl Desktop {
     pub fn action(&mut self, action: &Action, view: View) {
         let context = self.contexts.get_mut(&self.current).unwrap();
         match action {
-            Action::Context(name) => {
-                if self.contexts.contains_key(name) {
-                    self.current.clone_from(name)
+            Action::Context(name) => self.select_context(name),
+            Action::ToggleContext(name) if *name != self.current => self.select_context(name),
+            Action::ToggleContext(_) | Action::PreviousContext => {
+                if let Some(previous) = &mut self.previous {
+                    std::mem::swap(&mut self.current, previous);
                 }
             }
             Action::Workspace(n) => context.select(*n),
@@ -383,6 +398,70 @@ mod tests {
         d.action(&Action::Context("gaming".into()), VIEW);
         assert_eq!(d.contexts["gaming"].current, 5);
         assert_eq!(d.active().focused(), None);
+    }
+
+    #[test]
+    fn context_shortcuts_toggle_between_the_last_two_distinct_contexts() {
+        let mut d = desktop();
+        let work = Action::ToggleContext("work".into());
+        d.action(&work, VIEW);
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "work");
+
+        d.action(&Action::Context("personal".into()), VIEW);
+        d.action(&Action::ToggleContext("gaming".into()), VIEW);
+        d.action(&Action::Workspace(5), VIEW);
+        d.action(&work, VIEW);
+        d.open(1, None, None, VIEW);
+        d.action(&Action::MoveToContext("personal".into()), VIEW);
+        d.action(&Action::Context("work".into()), VIEW);
+        assert_eq!(d.current, "work");
+        d.action(&work, VIEW);
+        assert_eq!(d.current, "gaming");
+        assert_eq!(d.contexts["gaming"].current, 5);
+        d.action(&work, VIEW);
+        assert_eq!(d.current, "work");
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "gaming");
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "work");
+    }
+
+    #[test]
+    fn opening_a_window_remembers_only_the_context_it_switched_from() {
+        let mut d = desktop();
+        let config = Config::parse(DEFAULT).unwrap();
+        d.open(1, None, None, VIEW);
+        d.action(&Action::Context("personal".into()), VIEW);
+        d.open(2, Some(&config.rules[0]), Some(1), VIEW);
+        assert_eq!(d.current, "gaming");
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "personal");
+        d.open(3, None, Some(1), VIEW);
+        assert_eq!(d.current, "work");
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "personal");
+    }
+
+    #[test]
+    fn reload_keeps_context_history_only_while_both_contexts_exist() {
+        let mut d = desktop();
+        d.action(&Action::Context("gaming".into()), VIEW);
+        d.reconfigure(&Config::parse(DEFAULT).unwrap()).unwrap();
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "work");
+
+        let work = Config::parse("require('lift').context('work')").unwrap();
+        d.reconfigure(&work).unwrap();
+        d.reconfigure(&Config::parse(DEFAULT).unwrap()).unwrap();
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "work");
+
+        d.action(&Action::Context("gaming".into()), VIEW);
+        d.reconfigure(&work).unwrap();
+        d.action(&Action::PreviousContext, VIEW);
+        assert_eq!(d.current, "work");
+        assert!(d.previous.is_none());
     }
 
     #[test]

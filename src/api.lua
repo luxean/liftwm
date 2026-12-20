@@ -33,7 +33,8 @@ function wm.rule(rule)
 end
 
 for _, name in ipairs({
-    "context", "move_to_context", "workspace", "toggle_workspace", "move_to_workspace",
+    "context", "toggle_context", "move_to_context",
+    "workspace", "toggle_workspace", "move_to_workspace",
     "exec", "focus", "focus_tile", "move",
 }) do
     action[name] = function(value)
@@ -42,7 +43,7 @@ for _, name in ipairs({
 end
 
 for _, name in ipairs({
-    "previous_workspace", "close", "fullscreen", "toggle_floating",
+    "previous_context", "previous_workspace", "close", "fullscreen", "toggle_floating",
     "drag_move", "drag_resize", "exit_session",
 }) do
     action[name] = function() return name end
