@@ -342,19 +342,20 @@ impl Desktop {
                 }
             }
             Action::MoveToContext(name) => {
-                if *name == self.current || !self.contexts.contains_key(name) {
-                    return;
-                }
-                if let Some((id, float)) = self.active_mut().take_focused() {
-                    let target = self.contexts.get_mut(name).unwrap();
-                    target.active_mut().insert(id, float);
+                if *name != self.current
+                    && self.contexts.contains_key(name)
+                    && let Some((id, float)) = self.active_mut().take_focused()
+                {
+                    self.select_context(name);
+                    self.active_mut().insert(id, float);
                 }
             }
             Action::MoveToWorkspace(n) => {
                 if *n != context.current
                     && let Some((id, float)) = context.active_mut().take_focused()
                 {
-                    context.workspaces.entry(*n).or_default().insert(id, float);
+                    context.select(*n);
+                    context.active_mut().insert(id, float);
                 }
             }
             _ => self.active_mut().action(action, view),
@@ -412,8 +413,6 @@ mod tests {
         d.action(&Action::ToggleContext("gaming".into()), VIEW);
         d.action(&Action::Workspace(5), VIEW);
         d.action(&work, VIEW);
-        d.open(1, None, None, VIEW);
-        d.action(&Action::MoveToContext("personal".into()), VIEW);
         d.action(&Action::Context("work".into()), VIEW);
         assert_eq!(d.current, "work");
         d.action(&work, VIEW);
@@ -523,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_select_destination_and_moving_stays_in_context() {
+    fn workspace_moves_follow_the_window_within_its_context() {
         let mut d = desktop();
         let config = Config::parse(DEFAULT).unwrap();
         d.action(&Action::Workspace(3), VIEW);
@@ -532,17 +531,21 @@ mod tests {
         assert_eq!(d.current, "gaming");
         d.action(&Action::ToggleFloating, VIEW);
         d.action(&Action::MoveToWorkspace(3), VIEW);
-        assert_eq!(d.active().focused(), None);
-        d.action(&Action::Workspace(3), VIEW);
+        assert_eq!(d.current, "gaming");
+        assert_eq!(d.contexts["gaming"].current, 3);
+        assert_eq!(d.active().focused(), Some(2));
         assert!(d.active().floating(2));
-        d.action(&Action::Context("work".into()), VIEW);
+        d.action(&Action::PreviousWorkspace, VIEW);
+        assert_eq!(d.contexts["gaming"].current, 1);
+        assert_eq!(d.active().focused(), None);
+        d.action(&Action::PreviousContext, VIEW);
         assert_eq!(d.active().focused(), Some(1));
         d.close(2);
         assert_eq!(d.location(2), None);
     }
 
     #[test]
-    fn moving_to_a_context_uses_its_remembered_workspace_without_switching() {
+    fn context_moves_follow_the_window_to_the_remembered_workspace() {
         let mut d = desktop();
         d.action(&Action::Context("gaming".into()), VIEW);
         d.action(&Action::Workspace(5), VIEW);
@@ -554,13 +557,15 @@ mod tests {
         d.action(&Action::ToggleFloating, VIEW);
         let rect = d.active().floats[&3];
         d.action(&Action::MoveToContext("gaming".into()), VIEW);
+        assert_eq!(d.current, "gaming");
+        assert_eq!(d.contexts["gaming"].current, 5);
+        assert_eq!(d.active().focused(), Some(3));
+        assert_eq!(d.active().floats[&3], rect);
+        d.action(&Action::PreviousContext, VIEW);
         assert_eq!(d.current, "work");
         assert_eq!(d.contexts["work"].current, 3);
         assert_eq!(d.active().focused(), Some(2));
-        assert_eq!(d.location(3), Some(("gaming".into(), 5)));
-        d.action(&Action::Context("gaming".into()), VIEW);
-        assert_eq!(d.active().focused(), Some(3));
-        assert_eq!(d.active().floats[&3], rect);
+        d.action(&Action::PreviousContext, VIEW);
         d.action(&Action::PreviousWorkspace, VIEW);
         assert_eq!(d.contexts["gaming"].current, 1);
         d.action(&Action::PreviousWorkspace, VIEW);
@@ -569,14 +574,20 @@ mod tests {
     }
 
     #[test]
-    fn moving_to_a_context_ignores_empty_sources_and_invalid_destinations() {
+    fn moves_ignore_empty_sources_and_current_or_unknown_destinations() {
         let mut d = desktop();
         d.action(&Action::MoveToContext("gaming".into()), VIEW);
+        d.action(&Action::MoveToWorkspace(2), VIEW);
         assert_eq!(d.current, "work");
+        assert_eq!(d.contexts["work"].current, 1);
         d.open(1, None, None, VIEW);
         d.action(&Action::Fullscreen, VIEW);
-        for name in ["work", "missing"] {
-            d.action(&Action::MoveToContext(name.into()), VIEW);
+        for action in [
+            Action::MoveToWorkspace(1),
+            Action::MoveToContext("work".into()),
+            Action::MoveToContext("missing".into()),
+        ] {
+            d.action(&action, VIEW);
             assert_eq!(d.active().fullscreen, Some(1));
             assert_eq!(d.active().focused(), Some(1));
         }
