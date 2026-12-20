@@ -47,7 +47,7 @@ Use a recent stable Rust toolchain, a C compiler and the development files for l
 On NixOS you can get the tools for building, running and testing with one shell.
 
 ```sh
-nix-shell -p cargo rustc clippy rustfmt libxkbcommon river foot fuzzel python3 wtype wlrctl
+nix-shell -p cargo rustc clippy rustfmt libxkbcommon river foot fuzzel grim python3 wtype wlrctl
 ```
 
 From the project directory, build and start a fresh River session.
@@ -126,6 +126,24 @@ Use `wm.spawn_once("exec channel")` for programs that should launch when Lift fi
 
 Use `wm.config` with a settings table. Set `inner_gap`, `outer_gap` and `border_width` in logical pixels, plus `border_active` and `border_inactive` as `#RRGGBB` colors. Unspecified fields use the sample's defaults.
 
+For gapless tiling with a single divider at each split and a lavender line on the focused window, use these settings.
+
+```lua
+wm.config({
+    inner_gap = 0,
+    outer_gap = 0,
+    border_width = 1,
+    smart_borders = true,
+    focus_stripe = 2,
+    border_active = "#b4befe",
+    border_inactive = "#6c7086",
+})
+```
+
+`smart_borders` removes the outside frame from tiled windows. Each interior divider is drawn once, on the tile to its right or below it. Floating windows keep all four borders. The default is `false`.
+
+`focus_stripe` sets the thickness of a line over the top edge of the focused window in logical pixels. It uses `border_active` and leaves the borders in `border_inactive`. Moving focus keeps the window sizes unchanged. A lone tile with smart borders and fullscreen windows have no stripe. Set the thickness to `0` (the default) to use border colors alone. Lift also falls back to border colors if River lacks the viewporter or single-pixel buffer protocol.
+
 Add `mouse_accel_profile = "flat"` to your `wm.config` table to move the pointer the same distance for a given mouse movement, regardless of how fast you move. Use `"adaptive"` for speed-dependent acceleration. Lift skips unsupported profiles and leaves existing custom curves alone.
 
 Set `mouse_sensitivity` independently to adjust speed from `-1` (slowest) through `0` (device default) to `1` (fastest). For example, these two fields give you slower movement with a constant multiplier.
@@ -188,4 +206,4 @@ cargo build --locked
 python3 tests/headless.py
 ```
 
-The last check starts an isolated, headless River session with Foot, Fuzzel, wtype and wlrctl. It exercises layer-shell launcher focus and restoration, resizing, floating, window moves, fullscreen, rule-driven context switches and automatic reloads.
+The last check starts an isolated, headless River session with Foot, Fuzzel, grim, wtype and wlrctl. It checks divider and focus stripe pixels, layer-shell launcher focus and restoration, resizing, floating, window moves, fullscreen, rule-driven context switches and automatic reloads.

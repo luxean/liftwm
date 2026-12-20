@@ -1,3 +1,4 @@
+mod borders;
 mod input;
 mod mouse;
 
@@ -31,6 +32,7 @@ use crate::{
         xkb::river_xkb_bindings_v1::RiverXkbBindingsV1 as Keyboard,
     },
 };
+use borders::{Decorations, Frame};
 use input::{Input, SeatState};
 
 pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> {
@@ -46,6 +48,7 @@ pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> 
     let mut state = River {
         manager,
         keyboard,
+        decorations: Decorations::bind(&globals, &handle),
         layers: globals.bind(&handle, 1..=1, ()).ok(),
         mice: mouse::Mice::new(globals),
         desktop: Desktop::new(&config),
@@ -88,6 +91,7 @@ pub fn run(mut config: Config, updates: channel::Channel<Config>) -> Result<()> 
 struct River {
     manager: Manager,
     keyboard: Keyboard,
+    decorations: Option<Decorations>,
     layers: Option<LayerShell>,
     mice: mouse::Mice,
     desktop: Desktop,
@@ -185,12 +189,13 @@ impl River {
 
     fn configure_windows(&mut self) {
         let active = self.desktop.active();
-        let positions: BTreeMap<_, _> = self
-            .view()
-            .map(|view| active.positions(view))
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
+        let mut positions = BTreeMap::new();
+        if let Some(view) = self.view() {
+            for (id, rect) in active.positions(view) {
+                let frame = Frame::new(rect, view.area, active.floating(id), &self.config.settings);
+                positions.insert(id, frame.content);
+            }
+        }
         for (&id, client) in &mut self.clients {
             let window = &client.window;
             let fullscreen = self
@@ -209,7 +214,7 @@ impl River {
                 client.requested_size = None;
                 client.fullscreen_on = fullscreen.cloned();
             }
-            let Some(rect) = positions.get(&id) else {
+            let Some(content) = positions.get(&id) else {
                 if client.visible {
                     window.hide();
                     client.visible = false;
@@ -221,7 +226,6 @@ impl River {
                 client.visible = true;
             }
             if fullscreen.is_none() {
-                let content = rect.inset(self.config.settings.border_width.into());
                 window.set_tiled(if active.floating(id) {
                     Edges::empty()
                 } else {
@@ -249,17 +253,22 @@ impl River {
         }
     }
 
-    fn render(&self) {
+    fn render(&mut self, qh: &QueueHandle<Self>) {
         let Some(view) = self.view() else { return };
         let active = self.desktop.active();
         let settings = &self.config.settings;
-        for (id, rect) in active.positions(view) {
+        let positions = active.positions(view);
+        let multiple = positions.len() > 1;
+        let mut stripe = None;
+        for (id, rect) in positions {
             let client = &self.clients[&id];
             client.node.place_top();
             if client.fullscreen_on.is_some() {
                 continue;
             }
-            let content = rect.inset(settings.border_width.into());
+            let floating = active.floating(id);
+            let frame = Frame::new(rect, view.area, floating, settings);
+            let content = frame.content;
             let (width, height) = client.actual_size.unwrap_or((content.w, content.h));
             let x = content.x + (content.w - width).max(0) / 2;
             let y = content.y + (content.h - height).max(0) / 2;
@@ -267,7 +276,18 @@ impl River {
             client
                 .window
                 .set_content_clip_box(0, 0, content.w, content.h);
-            let color = if active.focused() == Some(id) {
+            let focused = active.focused() == Some(id);
+            if focused
+                && (multiple || floating || !settings.smart_borders)
+                && self.decorations.is_some()
+                && settings.focus_stripe > 0
+            {
+                stripe = Some((
+                    &client.window,
+                    frame.stripe(width, height, settings.focus_stripe),
+                ));
+            }
+            let color = if focused && stripe.is_none() {
                 settings.border_active
             } else {
                 settings.border_inactive
@@ -275,9 +295,12 @@ impl River {
             let [r, g, b] = color.0;
             client
                 .window
-                .set_borders(Edges::all(), content.x - rect.x, r, g, b, u32::MAX);
+                .set_borders(frame.edges, frame.width, r, g, b, u32::MAX);
         }
-        self.render_drag();
+        if let Some(decorations) = &mut self.decorations {
+            decorations.update(stripe, settings.border_active, qh);
+        }
+        self.render_drag(view);
         if let Some(id) = active.fullscreen {
             self.clients[&id].node.place_top();
         }
@@ -302,7 +325,7 @@ impl Dispatch<Manager, ()> for River {
         match event {
             wm::Event::ManageStart => state.manage(qh),
             wm::Event::RenderStart => {
-                state.render();
+                state.render(qh);
                 manager.render_finish();
             }
             wm::Event::Unavailable | wm::Event::Finished => {

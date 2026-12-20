@@ -1,4 +1,4 @@
-"""Run from the repo root after cargo build. Requires River, foot, fuzzel, wtype and wlrctl."""
+"""Run from the repo root after cargo build. Requires River, foot, fuzzel, grim, wtype and wlrctl."""
 
 import os
 from pathlib import Path
@@ -47,6 +47,101 @@ def launch(app_id):
     return window
 
 
+def check_stripe(left, right):
+    def frame():
+        ppm = subprocess.check_output(["grim", "-t", "ppm", "-"], timeout=3)
+        magic, size, maximum, data = ppm.split(b"\n", 3)
+        assert magic == b"P6" and maximum == b"255"
+        w, h = map(int, size.split())
+
+        def pixel(x, y):
+            i = (y * w + x) * 3
+            return data[i : i + 3].hex()
+
+        return w, h, pixel
+
+    def check(predicate):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            if predicate(*frame()):
+                return
+            time.sleep(0.03)
+        raise AssertionError("Unexpected focus stripe or divider pixels")
+
+    mark()
+    config.write_text(
+        sample.replace("inner_gap = 5", "inner_gap = 0")
+        .replace("outer_gap = 10", "outer_gap = 0")
+        .replace("border_width = 2", "border_width = 1")
+        .replace("smart_borders = false", "smart_borders = true")
+        .replace("focus_stripe = 0", "focus_stripe = 2")
+        .replace("#89b4fa", "#b4befe")
+        .replace("#45475a", "#6c7086")
+    )
+    wait_for("configuration reloaded")
+    wait_for(right + r"\.get_decoration_above")
+    wait_for(right + r"\.set_borders\(4, 1,")
+    active, divider = "b4befe", "6c7086"
+
+    def split(w, h, pixel):
+        x, y = w // 2, h // 2
+        return (
+            pixel(3 * w // 4, 0) == pixel(3 * w // 4, 1) == active
+            and pixel(3 * w // 4, 2) != active
+            and pixel(w // 4, 0) != active
+            and pixel(x, y) == divider
+            and all(pixel(i, y) != divider for i in (0, x - 1, x + 1, w - 1))
+        )
+
+    check(split)
+    bottom = launch("bottom")
+    wait_for(bottom + r"\.set_borders\(5, 1,")
+    check(lambda w, h, p: (
+        p(3 * w // 4, h // 2) == p(3 * w // 4, h // 2 + 1) == active
+        and p(3 * w // 4, h // 2 + 2) != active
+        and p(w // 2, h // 2) == divider
+    ))
+    press("k")
+    wait_for(right + r"\.get_decoration_above")
+    check(lambda w, h, p: (
+        p(3 * w // 4, h // 2 - 1) != divider
+        and p(3 * w // 4, h // 2) == divider
+        and p(3 * w // 4, h // 2 + 1) != divider
+    ))
+    press("j")
+    wait_for(bottom + r"\.get_decoration_above")
+    press("q")
+    wait_for(bottom + r"\.closed")
+    check(split)
+    press("h")
+    wait_for(left + r"\.get_decoration_above")
+    check(lambda w, h, p: p(w // 4, 0) == active and p(3 * w // 4, 0) != active)
+    press("f")
+    wait_for(left + r"\.fullscreen\(")
+    check(lambda w, h, p: p(w // 4, 0) != active and p(w // 2, h // 2) != divider)
+    press("f")
+    wait_for(left + r"\.exit_fullscreen")
+    press("l")
+    wait_for(r"focus_window\(" + right)
+    press("4", "shift")
+    wait_for(right + r"\.hide")
+    wait_for(r"river_decoration_v1@\d+\.destroy")
+    check(lambda w, h, p: p(w // 4, 0) != active and p(w // 2, h // 2) != divider)
+    press("4")
+    wait_for(r"focus_window\(" + right)
+    press("2", "shift")
+    wait_for(right + r"\.hide")
+    press("2")
+    wait_for(r"focus_window\(" + right)
+    wait_for(right + r"\.get_decoration_above")
+    check(split)
+    mark()
+    config.write_text(sample)
+    wait_for("configuration reloaded")
+    wait_for(right + r"\.set_borders\(15, 2,")
+    wait_for(r"river_decoration_v1@\d+\.destroy")
+
+
 def exercise():
     wait_for("startup marker")
     press("Print")
@@ -57,6 +152,7 @@ def exercise():
     wait_for(r"capture:10,10 \d+x\d+")
     right = launch("right")
     wait_for(left + r"\.propose_dimensions")
+    check_stripe(left, right)
     mark()
     subprocess.run(["wlrctl", "pointer", "move", "800", "0"], check=True, timeout=3)
     wait_for(r"pointer_enter.*" + right)

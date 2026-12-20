@@ -12,6 +12,8 @@ wm.config({
     inner_gap = 5,
     outer_gap = 10,
     border_width = 2,
+    smart_borders = false,
+    focus_stripe = 0, -- thickness in logical pixels
     border_active = "#89b4fa",
     border_inactive = "#45475a",
 })
