@@ -16,9 +16,9 @@ wm.config({
     border_inactive = "#45475a",
 })
 
-bind("Super+A", action.context("work"))
-bind("Super+B", action.context("gaming"))
-bind("Super+C", action.context("personal"))
+bind("Super+A", action.toggle_context("work"))
+bind("Super+B", action.toggle_context("gaming"))
+bind("Super+C", action.toggle_context("personal"))
 
 for i = 1, 9 do
     bind("Super+" .. i, action.workspace(i))
